@@ -3,14 +3,14 @@
 version = 4
 
 [[package]]
-name = "mfastapi-core"
+name = "rfastapi-core"
 version = "0.1.0"
 
 [[package]]
-name = "mfastapi-py"
+name = "rfastapi-py"
 version = "0.1.0"
 dependencies = [
- "mfastapi-core",
+ "rfastapi-core",
  "pyo3",
 ]
 

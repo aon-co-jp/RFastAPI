@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""CPython拡張版ルート表(mfastapi_cext)を Starlette の照合と突き合わせる(Python 3 + starlette)。
-使い方: MFASTAPI_LIB=<libmfastapi_c.so|mfastapi.dll> PYTHONPATH=<repo>/python python bench/diff_ctable.py [件数]"""
+"""CPython拡張版ルート表(rfastapi_cext)を Starlette の照合と突き合わせる(Python 3 + starlette)。
+使い方: RFASTAPI_LIB=<librfastapi_c.so|rfastapi.dll> PYTHONPATH=<repo>/python python bench/diff_ctable.py [件数]"""
 import random
 import sys
 
-import mfastapi_cext as _cx
+import rfastapi_cext as _cx
 from starlette.routing import compile_path
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 20000

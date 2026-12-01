@@ -1,7 +1,7 @@
 //! Demo server with the same routes as the Mojo stage-C / stage-B servers (and the FastAPI reference app in tests/mojo_endpoint).
-//! Usage: mfastapi-server c <port>                       (pure Rust handlers)
-//!        mfastapi-server b <port> <dir-with-pyhandlers>  (needs --features python)
-use mfastapi_server::{server, App, Args, Kind, Method, Param, Resp, Route};
+//! Usage: rfastapi-server c <port>                       (pure Rust handlers)
+//!        rfastapi-server b <port> <dir-with-pyhandlers>  (needs --features python)
+use rfastapi_server::{server, App, Args, Kind, Method, Param, Resp, Route};
 
 fn fib(n: i64) -> i64 {
     if n < 2 {
@@ -96,7 +96,7 @@ fn routes_c() -> Vec<Route> {
 
 #[cfg(feature = "python")]
 fn routes_b() -> Vec<Route> {
-    use mfastapi_server::pybridge::call;
+    use rfastapi_server::pybridge::call;
     vec![
         Route {
             method: Method::Get,
@@ -137,27 +137,27 @@ fn routes_b() -> Vec<Route> {
 
 fn main() -> std::io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    use mfastapi_server::update;
-    update::on_startup(&args); // 起動時の自動バージョンアップ(24時間に1回、切り離して確認。MFASTAPI_NO_UPDATE=1 で停止)
+    use rfastapi_server::update;
+    update::on_startup(&args); // 起動時の自動バージョンアップ(24時間に1回、切り離して確認。RFASTAPI_NO_UPDATE=1 で停止)
     match args.get(1).map(String::as_str) {
         Some(update::WORKER_ARG) => {
             if let Err(e) = update::run_worker() {
                 if let Some(h) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
-                    let _ = std::fs::write(std::path::Path::new(&h).join(".mfastapi").join("last_error"), e);
+                    let _ = std::fs::write(std::path::Path::new(&h).join(".rfastapi").join("last_error"), e);
                 }
             }
             return Ok(());
         }
         Some("update") if update::disabled() => {
-            println!("mfastapi-server: 自動更新は無効です(環境変数 MFASTAPI_NO_UPDATE または CI が設定されています)");
+            println!("rfastapi-server: 自動更新は無効です(環境変数 RFASTAPI_NO_UPDATE または CI が設定されています)");
             return Ok(());
         }
         Some("update") => {
             match update::run_worker() {
-                Ok(Some(v)) => println!("mfastapi-server: {v} に更新しました"),
-                Ok(None) => println!("mfastapi-server: 最新です({})", update::CURRENT),
+                Ok(Some(v)) => println!("rfastapi-server: {v} に更新しました"),
+                Ok(None) => println!("rfastapi-server: 最新です({})", update::CURRENT),
                 Err(e) => {
-                    eprintln!("mfastapi-server: 更新できません: {e}");
+                    eprintln!("rfastapi-server: 更新できません: {e}");
                     std::process::exit(1);
                 }
             }
@@ -166,11 +166,11 @@ fn main() -> std::io::Result<()> {
         _ => {}
     }
     if args.get(1).map(String::as_str) == Some("--cpu") {
-        print!("{}", mfastapi_server::cpu::report());
+        print!("{}", rfastapi_server::cpu::report());
         return Ok(());
     }
-    // ワーカースレッド数は open-cpu のコア構成から決める(MFASTAPI_THREADS で上書き可)
-    tokio::runtime::Builder::new_multi_thread().worker_threads(mfastapi_server::cpu::worker_threads()).enable_all().build()?.block_on(serve(args))
+    // ワーカースレッド数は open-cpu のコア構成から決める(RFASTAPI_THREADS で上書き可)
+    tokio::runtime::Builder::new_multi_thread().worker_threads(rfastapi_server::cpu::worker_threads()).enable_all().build()?.block_on(serve(args))
 }
 
 async fn serve(args: Vec<String>) -> std::io::Result<()> {
@@ -181,16 +181,16 @@ async fn serve(args: Vec<String>) -> std::io::Result<()> {
         #[cfg(feature = "python")]
         "b" => {
             if let Some(dir) = args.get(3) {
-                mfastapi_server::pybridge::add_path(dir);
+                rfastapi_server::pybridge::add_path(dir);
             }
             routes_b()
         }
         _ => {
-            eprintln!("usage: mfastapi-server c <port> | b <port> <pydir> (b needs --features python)");
+            eprintln!("usage: rfastapi-server c <port> | b <port> <pydir> (b needs --features python)");
             std::process::exit(2);
         }
     };
     let app = App::new(routes).expect("routes");
-    println!("mfastapi-server ({mode}) listening on 127.0.0.1:{port}");
+    println!("rfastapi-server ({mode}) listening on 127.0.0.1:{port}");
     server::run(app, &format!("127.0.0.1:{port}")).await
 }

@@ -1,4 +1,4 @@
-//! MFastAPI security core. All parsing is safe Rust (`forbid(unsafe_code)` for the crate root); the only `unsafe` is the C-ABI shim in `ffi`.
+//! RFastAPI security core. All parsing is safe Rust (`forbid(unsafe_code)` for the crate root); the only `unsafe` is the C-ABI shim in `ffi`.
 //! Hard limits: input length is capped (`MAX_INPUT`), integers are bounded to i64, output buffers are caller-sized.
 #![deny(unsafe_code)]
 
@@ -18,7 +18,7 @@ fn is_ws(b: u8) -> bool {
 }
 
 /// Pydantic lax-mode int from str: surrounding ASCII whitespace, optional sign, digits with single `_` between digits,
-/// optional `.000` fraction (zeros only). Values outside i64 -> `OutOfRange` (Pydantic accepts big ints; MFastAPI bounds them).
+/// optional `.000` fraction (zeros only). Values outside i64 -> `OutOfRange` (Pydantic accepts big ints; RFastAPI bounds them).
 pub fn parse_int(s: &[u8]) -> Result<i64, IntError> {
     if s.len() > MAX_INPUT {
         return Err(IntError::TooLong);
@@ -153,19 +153,19 @@ pub mod ffi {
         Some(std::slice::from_raw_parts(p, n as usize))
     }
 
-    // ---- same C ABI as c/mfastapi_cabi.c, so the ctypes loader (python/mfastapi/native.py) works unchanged ----
+    // ---- same C ABI as c/rfastapi_cabi.c, so the ctypes loader (python/rfastapi/native.py) works unchanged ----
     #[no_mangle]
-    pub extern "C" fn mfastapi_abi_version() -> i32 {
+    pub extern "C" fn rfastapi_abi_version() -> i32 {
         1
     }
 
     #[no_mangle]
-    pub extern "C" fn mfastapi_add(a: i64, b: i64) -> i64 {
+    pub extern "C" fn rfastapi_add(a: i64, b: i64) -> i64 {
         a.wrapping_add(b)
     }
 
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_path_matches(tpl: *const u8, tl: i64, path: *const u8, pl: i64) -> i32 {
+    pub unsafe extern "C" fn rfastapi_path_matches(tpl: *const u8, tl: i64, path: *const u8, pl: i64) -> i32 {
         match (slice(tpl, tl), slice(path, pl)) {
             (Some(t), Some(p)) => matcher::path_matches(t, p),
             _ => 0,
@@ -173,7 +173,7 @@ pub mod ffi {
     }
 
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_route_first_match(tpls: *const u8, tl: i64, path: *const u8, pl: i64) -> i32 {
+    pub unsafe extern "C" fn rfastapi_route_first_match(tpls: *const u8, tl: i64, path: *const u8, pl: i64) -> i32 {
         match (slice(tpls, tl), slice(path, pl)) {
             (Some(t), Some(p)) => matcher::route_first_match(t, p),
             _ => -1,
@@ -181,19 +181,19 @@ pub mod ffi {
     }
 
     #[no_mangle]
-    pub extern "C" fn mfastapi_table_new() -> *mut matcher::Table {
+    pub extern "C" fn rfastapi_table_new() -> *mut matcher::Table {
         Box::into_raw(Box::new(matcher::Table::new()))
     }
 
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_table_free(h: *mut matcher::Table) {
+    pub unsafe extern "C" fn rfastapi_table_free(h: *mut matcher::Table) {
         if !h.is_null() {
             drop(Box::from_raw(h));
         }
     }
 
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_table_size(h: *mut matcher::Table) -> i32 {
+    pub unsafe extern "C" fn rfastapi_table_size(h: *mut matcher::Table) -> i32 {
         if h.is_null() {
             0
         } else {
@@ -203,7 +203,7 @@ pub mod ffi {
 
     /// 0 ok, -1 unknown convertor type, -2 bad arguments.
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_table_add(h: *mut matcher::Table, tpl: *const u8, tl: i64) -> i32 {
+    pub unsafe extern "C" fn rfastapi_table_add(h: *mut matcher::Table, tpl: *const u8, tl: i64) -> i32 {
         let (Some(t), false) = (slice(tpl, tl), h.is_null()) else { return -2 };
         match (*h).add(t) {
             Ok(()) => 0,
@@ -212,19 +212,19 @@ pub mod ffi {
     }
 
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_table_first_match_from(h: *mut matcher::Table, path: *const u8, pl: i64, start: i32) -> i32 {
+    pub unsafe extern "C" fn rfastapi_table_first_match_from(h: *mut matcher::Table, path: *const u8, pl: i64, start: i32) -> i32 {
         let (Some(p), false) = (slice(path, pl), h.is_null()) else { return -1 };
         (*h).first_match_from(p, start)
     }
 
     #[no_mangle]
-    pub extern "C" fn mfastapi_rs_abi_version() -> i32 {
+    pub extern "C" fn rfastapi_rs_abi_version() -> i32 {
         1
     }
 
     /// 0 ok (value in *out), 1 invalid, 2 out of range, 3 too long, -1 bad arguments.
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_rs_parse_int(p: *const u8, n: i64, out: *mut i64) -> i32 {
+    pub unsafe extern "C" fn rfastapi_rs_parse_int(p: *const u8, n: i64, out: *mut i64) -> i32 {
         if out.is_null() {
             return -1;
         }
@@ -242,7 +242,7 @@ pub mod ffi {
 
     /// Writes the decoded last value into buf[..cap]. Returns its length, -1 not found, -2 buffer too small, -3 bad arguments.
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_rs_query_last(
+    pub unsafe extern "C" fn rfastapi_rs_query_last(
         q: *const u8,
         ql: i64,
         name: *const u8,
@@ -268,7 +268,7 @@ pub mod ffi {
 
     /// Length of the decoded last value (for sizing the buffer), -1 if absent, -3 bad arguments.
     #[no_mangle]
-    pub unsafe extern "C" fn mfastapi_rs_query_last_len(q: *const u8, ql: i64, name: *const u8, nl: i64) -> i64 {
+    pub unsafe extern "C" fn rfastapi_rs_query_last_len(q: *const u8, ql: i64, name: *const u8, nl: i64) -> i64 {
         let (Some(q), Some(name)) = (slice(q, ql), slice(name, nl)) else { return -3 };
         query_last(q, name).map_or(-1, |v| v.len() as i64)
     }

@@ -1,5 +1,5 @@
 include README.md
-include c/mfastapi_cabi.c
-include c/mfastapi_pyext.c
+include c/rfastapi_cabi.c
+include c/rfastapi_pyext.c
 recursive-include rust *.rs *.toml
 exclude rust/*/Cargo.lock

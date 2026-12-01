@@ -1,6 +1,6 @@
-//! Python extension `mfastapi_rust`: the Rust core with no ctypes overhead. API-compatible with mfastapi_cext.RouteTable.
-use mfastapi_core::matcher::Table;
-use mfastapi_core::{parse_int as core_parse_int, query_last as core_query_last, IntError};
+//! Python extension `rfastapi_rust`: the Rust core with no ctypes overhead. API-compatible with rfastapi_cext.RouteTable.
+use rfastapi_core::matcher::Table;
+use rfastapi_core::{parse_int as core_parse_int, query_last as core_query_last, IntError};
 use pyo3::exceptions::{PyOverflowError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 
@@ -55,7 +55,7 @@ fn query_last(query: &str, name: &str) -> Option<String> {
 }
 
 #[pymodule]
-fn mfastapi_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn rfastapi_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<RouteTable>()?;
     m.add_function(wrap_pyfunction!(parse_int, m)?)?;
     m.add_function(wrap_pyfunction!(query_last, m)?)?;

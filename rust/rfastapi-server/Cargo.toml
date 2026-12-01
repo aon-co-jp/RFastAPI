@@ -1,8 +1,8 @@
 [package]
-name = "mfastapi-server"
+name = "rfastapi-server"
 version = "0.2.6"
 edition = "2021"
-description = "MFastAPI HTTP server layer in Rust: FastAPI-compatible routing, 422 validation errors, OpenAPI/docs; handlers in Rust or Python"
+description = "RFastAPI HTTP server layer in Rust: FastAPI-compatible routing, 422 validation errors, OpenAPI/docs; handlers in Rust or Python"
 license = "MIT"
 
 [features]
@@ -11,7 +11,7 @@ python = ["dep:pyo3"]
 rmojo = ["dep:rmojo"]
 
 [dependencies]
-mfastapi-core = { path = "../mfastapi-core" }
+rfastapi-core = { path = "../rfastapi-core" }
 # CPU命令セット検出・コア構成(big.LITTLEの高性能コア数からワーカースレッド数を決める)。兄弟リポジトリ F:\open-cpu をソースごと同梱ビルドする
 open-cpu = { path = "../../../open-cpu" }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros"] }

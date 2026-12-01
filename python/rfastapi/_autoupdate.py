@@ -1,13 +1,13 @@
 """起動時の自動バージョンアップ(標準ライブラリのみ)。
 
 仕組み: アプリの起動時(`accelerate()` など)に `maybe_start()` を呼ぶ。前回の確認から24時間以上たっていたら、
-切り離した子プロセス(`python -m mfastapi._autoupdate`)で GitHub の最新リリースを調べ、新しければ
+切り離した子プロセス(`python -m rfastapi._autoupdate`)で GitHub の最新リリースを調べ、新しければ
 `pip download --no-index`(PyPI は見ない)でその環境に合うホイールを取得し、**リリースの `<ファイル名>.sha256`
 と一致したときだけ** `pip install` する。起動は遅くならない。更新は次回の起動から有効で、その旨を一度だけ表示する。
 信頼の根拠は GitHub への TLS と SHA-256(電子署名ではない)。`.sha256` が無いリリースへは更新しない。
 
-止めるには環境変数 ``MFASTAPI_NO_UPDATE=1``(``CI`` や pytest 実行中も自動で止まる)。失敗は黙って次回に回し、
-理由は ``~/.mfastapi/last_error`` に残す。手動実行: ``python -m mfastapi._autoupdate --now``。
+止めるには環境変数 ``RFASTAPI_NO_UPDATE=1``(``CI`` や pytest 実行中も自動で止まる)。失敗は黙って次回に回し、
+理由は ``~/.rfastapi/last_error`` に残す。手動実行: ``python -m rfastapi._autoupdate --now``。
 """
 import hashlib
 import json
@@ -18,10 +18,10 @@ import tempfile
 import time
 import urllib.request
 
-REPO = "aon-co-jp/MFastAPI"
-DIST = "mfastapi"
-ENV_OFF = "MFASTAPI_NO_UPDATE"
-STATE_DIRNAME = ".mfastapi"
+REPO = "aon-co-jp/RFastAPI"
+DIST = "rfastapi"
+ENV_OFF = "RFASTAPI_NO_UPDATE"
+STATE_DIRNAME = ".rfastapi"
 INTERVAL = 24 * 3600
 TRUSTED_PREFIX = "https://github.com/%s/releases/download/" % REPO
 

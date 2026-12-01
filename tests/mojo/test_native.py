@@ -1,4 +1,4 @@
-import mfastapi_native as n
+import rfastapi_native as n
 
 
 def test_add():

@@ -5,7 +5,7 @@ FastAPIは関数のシグネチャ(引数名・型・既定値)から、パス/�
 Mojo拡張の関数にはシグネチャが無いので、宣言したシグネチャを持つ薄いPythonの関数でくるんで渡す。検証・依存関係・OpenAPI・
 `/docs` は本家FastAPIのまま、中身の計算だけがMojo。
 
-    import mfastapi_handlers as h
+    import rfastapi_handlers as h
     app.add_api_route("/fib/{n}", mojo_endpoint(h.fib, {"n": int}, returns=int), methods=["GET"])
     app.add_api_route("/primes", mojo_endpoint(h.count_primes, {"n": (int, 1000)}, returns=int))   # クエリ n(既定1000)
 
@@ -32,7 +32,7 @@ def mojo_endpoint(fn, params, returns=None, name=None, error_status=400, runtime
 
     runtime(段階2): None=従来どおり fn を呼ぶ(公式Mojo)/ "rmojo"=Mojo風ソース `source` の関数 `func`(既定は fn.__name__ か name)を
     RMojo(rmojo_py、GILを手放して実行、max_steps/max_ms で暴走を止める。上限超過は504)で実行 / "auto"=fn が使えなければ(fn が None
-    または呼び出しで ImportError)rmojo へ自動で切り替え。使われた実行系は応答ヘッダー x-mfastapi-runtime("mojo" か "rmojo")に出る。"""
+    または呼び出しで ImportError)rmojo へ自動で切り替え。使われた実行系は応答ヘッダー x-rfastapi-runtime("mojo" か "rmojo")に出る。"""
     if runtime not in (None, "mojo", "rmojo", "auto"):
         raise ValueError("runtime must be None, 'mojo', 'rmojo' or 'auto'")
     rm = None
@@ -81,7 +81,7 @@ def mojo_endpoint(fn, params, returns=None, name=None, error_status=400, runtime
         except Exception as e:  # Mojoの raise は Python の例外として届く
             _fail(error_status, e)
         if resp is not None:
-            resp.headers["x-mfastapi-runtime"] = used
+            resp.headers["x-rfastapi-runtime"] = used
         return out
 
     if Response is not None:  # 実行系ヘッダー用(FastAPI が注入する)

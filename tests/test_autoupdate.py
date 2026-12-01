@@ -2,7 +2,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
-from mfastapi import _autoupdate as u  # noqa: E402
+from rfastapi import _autoupdate as u  # noqa: E402
 
 
 def test_version_order_and_prerelease():
@@ -17,9 +17,9 @@ def test_sha256_text_and_trust():
     h = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     assert u.parse_sha256_text(h + "  f.whl\n") == h
     assert u.parse_sha256_text("zz") is None and u.parse_sha256_text("") is None
-    assert u.is_trusted_url("https://github.com/aon-co-jp/MFastAPI/releases/download/v1/x.whl")
-    assert not u.is_trusted_url("https://evil.example/aon-co-jp/MFastAPI/releases/download/v1/x.whl")
-    assert not u.is_trusted_url("https://github.com/other/MFastAPI/releases/download/v1/x.whl")
+    assert u.is_trusted_url("https://github.com/aon-co-jp/RFastAPI/releases/download/v1/x.whl")
+    assert not u.is_trusted_url("https://evil.example/aon-co-jp/RFastAPI/releases/download/v1/x.whl")
+    assert not u.is_trusted_url("https://github.com/other/RFastAPI/releases/download/v1/x.whl")
 
 
 def test_disabled_under_pytest_and_env(monkeypatch):
@@ -36,7 +36,7 @@ def test_maybe_start_never_raises_and_is_quiet_when_disabled(tmp_path, monkeypat
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     u.maybe_start()  # pytest 中は無効
-    assert not (tmp_path / ".mfastapi").exists()
+    assert not (tmp_path / ".rfastapi").exists()
 
 
 def test_sha256_file(tmp_path):

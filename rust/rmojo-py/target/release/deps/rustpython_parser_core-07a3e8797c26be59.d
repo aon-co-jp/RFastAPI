@@ -1,0 +1,10 @@
+F:\MFastAPI\rust\rmojo-py\target\release\deps\rustpython_parser_core-07a3e8797c26be59.d: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\error.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\format.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\mode.rs
+
+F:\MFastAPI\rust\rmojo-py\target\release\deps\librustpython_parser_core-07a3e8797c26be59.rlib: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\error.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\format.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\mode.rs
+
+F:\MFastAPI\rust\rmojo-py\target\release\deps\librustpython_parser_core-07a3e8797c26be59.rmeta: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\error.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\format.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\mode.rs
+
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\lib.rs:
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\error.rs:
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\format.rs:
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\mode.rs:

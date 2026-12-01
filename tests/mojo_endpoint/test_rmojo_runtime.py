@@ -7,7 +7,7 @@ try:
 except ImportError:  # pragma: no cover
     rmojo_py = None
 import importlib.util
-_spec = importlib.util.spec_from_file_location("mf_mojo", os.path.join(os.path.dirname(__file__), "..", "..", "python", "mfastapi", "mojo.py"))
+_spec = importlib.util.spec_from_file_location("mf_mojo", os.path.join(os.path.dirname(__file__), "..", "..", "python", "rfastapi", "mojo.py"))
 _m = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_m)  # パッケージ __init__(starlette 依存)を経由せず読む
 mojo_endpoint = _m.mojo_endpoint
 
@@ -28,7 +28,7 @@ class RmojoRuntime(unittest.TestCase):
     def test_header_and_limit(self):
         e = mojo_endpoint(None, {"n": int}, returns=int, runtime="rmojo", source=SRC, func="fib", max_ms=200)
         r = Resp(); e(n=10, _mf_response=r)
-        self.assertEqual(r.headers["x-mfastapi-runtime"], "rmojo")
+        self.assertEqual(r.headers["x-rfastapi-runtime"], "rmojo")
         s = mojo_endpoint(None, {"n": int}, returns=int, runtime="rmojo", source=SRC, func="spin", max_ms=200)
         with self.assertRaises(Exception) as c:
             s(n=1)
@@ -38,12 +38,12 @@ class RmojoRuntime(unittest.TestCase):
         def mojo_fib(n): raise ImportError("no mojo")
         e = mojo_endpoint(mojo_fib, {"n": int}, returns=int, runtime="auto", source=SRC, func="fib", name="fib")
         r = Resp(); self.assertEqual(e(n=15, _mf_response=r), 610)
-        self.assertEqual(r.headers["x-mfastapi-runtime"], "rmojo")
+        self.assertEqual(r.headers["x-rfastapi-runtime"], "rmojo")
 
     def test_mojo_used_when_available(self):
         e = mojo_endpoint(lambda n: n * 2, {"n": int}, returns=int, runtime="auto", source=SRC, func="fib", name="fib")
         r = Resp(); self.assertEqual(e(n=4, _mf_response=r), 8)
-        self.assertEqual(r.headers["x-mfastapi-runtime"], "mojo")
+        self.assertEqual(r.headers["x-rfastapi-runtime"], "mojo")
 
     def test_bad_runtime(self):
         with self.assertRaises(ValueError): mojo_endpoint(None, {"n": int}, runtime="x")

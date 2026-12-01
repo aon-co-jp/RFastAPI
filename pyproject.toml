@@ -3,9 +3,9 @@ requires = ["setuptools>=64", "setuptools-rust>=1.9"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mfastapi"
+name = "rfastapi"
 version = "0.2.6"
-description = "MFastAPI: FastAPI-compatible framework with Python syntax on the surface and Rust inside (Mojo/RMojo friendly); Starlette-compatible route matching verified by differential testing"
+description = "RFastAPI: FastAPI-compatible framework with Python syntax on the surface and Rust inside (Mojo/RMojo friendly); Starlette-compatible route matching verified by differential testing"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = ["starlette"]
@@ -15,12 +15,12 @@ license = { text = "MIT" }
 fastapi = ["fastapi"]
 
 [project.urls]
-Homepage = "https://github.com/aon-co-jp/MFastAPI"
+Homepage = "https://github.com/aon-co-jp/RFastAPI"
 
 [tool.setuptools]
 package-dir = { "" = "python" }
-packages = ["mfastapi"]
-py-modules = ["mfastapi_cext_selftest", "mfastapi_equiv_selftest"]
+packages = ["rfastapi"]
+py-modules = ["rfastapi_cext_selftest", "rfastapi_equiv_selftest"]
 
 [[tool.cibuildwheel.overrides]]
 select = "*-win32"

@@ -22,9 +22,9 @@ pub fn performance_cores(groups: &[(String, usize)], fallback: usize) -> usize {
     }
 }
 
-/// 使うワーカースレッド数。`MFASTAPI_THREADS` があればそれを優先する。
+/// 使うワーカースレッド数。`RFASTAPI_THREADS` があればそれを優先する。
 pub fn worker_threads() -> usize {
-    if let Some(n) = std::env::var("MFASTAPI_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0) {
+    if let Some(n) = std::env::var("RFASTAPI_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0) {
         return n;
     }
     let all = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
@@ -40,11 +40,11 @@ pub fn report() -> String {
 /// この長さ(バイト)以上のクエリ文字列だけ、SIMDの区切り探索を使う(短い入力では分岐コストの方が大きい)。
 pub const SIMD_QUERY_MIN: usize = 256;
 
-/// `mfastapi_core::query_last` と同じ結果を返す。長いクエリ文字列では `&` と `=` の探索を
+/// `rfastapi_core::query_last` と同じ結果を返す。長いクエリ文字列では `&` と `=` の探索を
 /// open-cpu の `find_byte`(AVX-512BW > AVX2 > NEON > スカラーを自動選択)で行う。
 pub fn query_last(query: &[u8], name: &[u8]) -> Option<Vec<u8>> {
-    if query.len() < SIMD_QUERY_MIN || query.len() > mfastapi_core::MAX_INPUT {
-        return mfastapi_core::query_last(query, name);
+    if query.len() < SIMD_QUERY_MIN || query.len() > rfastapi_core::MAX_INPUT {
+        return rfastapi_core::query_last(query, name);
     }
     let mut found = None;
     let mut rest = query;
@@ -58,8 +58,8 @@ pub fn query_last(query: &[u8], name: &[u8]) -> Option<Vec<u8>> {
                 Some(p) => (&pair[..p], &pair[p + 1..]),
                 None => (pair, &pair[0..0]),
             };
-            if mfastapi_core::query_decode(k) == name {
-                found = Some(mfastapi_core::query_decode(v));
+            if rfastapi_core::query_decode(k) == name {
+                found = Some(rfastapi_core::query_decode(v));
             }
         }
         match next {
@@ -104,7 +104,7 @@ mod tests {
             let len = (next() % 3000) as usize + if round % 2 == 0 { 256 } else { 0 };
             let q: Vec<u8> = (0..len).map(|_| alphabet[(next() % alphabet.len() as u64) as usize]).collect();
             for name in [&b"a"[..], b"b", b"ab", b"x y", b"z", b""] {
-                assert_eq!(query_last(&q, name), mfastapi_core::query_last(&q, name), "round={round} name={:?}", name);
+                assert_eq!(query_last(&q, name), rfastapi_core::query_last(&q, name), "round={round} name={:?}", name);
             }
         }
     }
@@ -114,6 +114,6 @@ mod tests {
         let mut q = b"a=1&a=2&".to_vec();
         q.extend(std::iter::repeat(b'x').take(300));
         assert_eq!(query_last(&q, b"a"), Some(b"2".to_vec()));
-        assert_eq!(query_last(&q, b"x"), mfastapi_core::query_last(&q, b"x"));
+        assert_eq!(query_last(&q, b"x"), rfastapi_core::query_last(&q, b"x"));
     }
 }

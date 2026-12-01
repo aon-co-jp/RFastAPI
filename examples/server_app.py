@@ -6,7 +6,7 @@ import sys
 
 from fastapi import FastAPI
 
-import mfastapi
+import rfastapi
 
 app = FastAPI()
 N = 200
@@ -24,8 +24,8 @@ async def files(p: str):
 
 @app.get("/__backend")
 async def which():
-    return {"backend": mfastapi.backend()}
+    return {"backend": rfastapi.backend()}
 
 
-mfastapi.accelerate(app)
-print("mfastapi backend:", mfastapi.backend(), file=sys.stderr)
+rfastapi.accelerate(app)
+print("rfastapi backend:", rfastapi.backend(), file=sys.stderr)

@@ -7,4 +7,4 @@ build/
 dist/
 *.whl
 *.pyc
-rust/mfastapi-server/target/
+rust/rfastapi-server/target/

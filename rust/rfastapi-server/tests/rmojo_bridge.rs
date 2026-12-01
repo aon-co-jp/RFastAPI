@@ -1,6 +1,6 @@
 #![cfg(feature = "rmojo")]
-use mfastapi_server::rmojobridge::rmojo_handler;
-use mfastapi_server::*;
+use rfastapi_server::rmojobridge::rmojo_handler;
+use rfastapi_server::*;
 
 fn app() -> App {
     let src = "def fib(n: int) -> int:\n    if n < 2:\n        return n\n    return fib(n - 1) + fib(n - 2)\ndef spin(n: int) -> int:\n    while True:\n        n = n + 1\n    return n\ndef hi(name):\n    return 'hi ' + name\n";

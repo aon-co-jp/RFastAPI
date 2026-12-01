@@ -1,0 +1,10 @@
+F:\MFastAPI\rust\mfastapi-server\target\debug\deps\rustpython_parser_core-7fed9641a7cf014d.d: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\error.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\format.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\mode.rs
+
+F:\MFastAPI\rust\mfastapi-server\target\debug\deps\librustpython_parser_core-7fed9641a7cf014d.rlib: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\error.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\format.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\mode.rs
+
+F:\MFastAPI\rust\mfastapi-server\target\debug\deps\librustpython_parser_core-7fed9641a7cf014d.rmeta: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\error.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\format.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\mode.rs
+
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\lib.rs:
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\error.rs:
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\format.rs:
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rustpython-parser-core-0.4.0\src\mode.rs:

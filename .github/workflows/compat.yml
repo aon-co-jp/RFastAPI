@@ -18,7 +18,7 @@ jobs:
         python: ["3.9", "3.12", "3.14", "3.x"]
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout sibling open-cpu (bundled into mfastapi-server)
+      - name: Checkout sibling open-cpu (bundled into rfastapi-server)
         shell: bash
         run: |
           [ -d "$GITHUB_WORKSPACE/../open-cpu" ] || git clone --depth 1 https://github.com/aon-co-jp/open-cpu.git "$GITHUB_WORKSPACE/../open-cpu"
@@ -28,22 +28,22 @@ jobs:
           python-version: ${{ matrix.python }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Rust unit tests
-        run: cargo test --release --manifest-path rust/mfastapi-core/Cargo.toml
+        run: cargo test --release --manifest-path rust/rfastapi-core/Cargo.toml
       - name: Build and install (Rust extension is the default backend)
         run: pip install ".[fastapi]" httpx pydantic
       - name: Backend is Rust
-        run: python -c "import mfastapi; assert mfastapi.backend()=='rust', mfastapi.backend()"
+        run: python -c "import rfastapi; assert rfastapi.backend()=='rust', rfastapi.backend()"
       - name: Router equivalence vs Starlette and FastAPI
-        run: python -m mfastapi_equiv_selftest
+        run: python -m rfastapi_equiv_selftest
       - name: Rust security core vs Pydantic / parse_qsl (differential fuzz)
         run: |
-          cargo build --release --manifest-path rust/mfastapi-core/Cargo.toml
-          MFASTAPI_RS_LIB=$PWD/rust/mfastapi-core/target/release/libmfastapi_core.so PYTHONPATH=python python tests/test_rust_core.py
+          cargo build --release --manifest-path rust/rfastapi-core/Cargo.toml
+          RFASTAPI_RS_LIB=$PWD/rust/rfastapi-core/target/release/librfastapi_core.so PYTHONPATH=python python tests/test_rust_core.py
       - name: Rust HTTP server (stage C) vs real FastAPI on uvicorn
         run: |
           pip install uvicorn
-          cargo build --release --manifest-path rust/mfastapi-server/Cargo.toml
-          rust/mfastapi-server/target/release/mfastapi-server c 8831 &
+          cargo build --release --manifest-path rust/rfastapi-server/Cargo.toml
+          rust/rfastapi-server/target/release/rfastapi-server c 8831 &
           sleep 3
           PYTHONPATH=python:tests/mojo_endpoint python tests/mojo_endpoint/test_mojo_server_compat.py http://127.0.0.1:8831 c
 

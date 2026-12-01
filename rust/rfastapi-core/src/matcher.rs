@@ -1,4 +1,4 @@
-//! Starlette-compatible path matching and the compiled route table, in safe Rust (port of c/mfastapi_cabi.c).
+//! Starlette-compatible path matching and the compiled route table, in safe Rust (port of c/rfastapi_cabi.c).
 //! Semantics follow Starlette's compile_path()/re.match:
 //!   {name} {name:str} -> [^/]+   {name:path} -> .*   {name:int} -> [0-9]+   {name:float} -> [0-9]+(\.[0-9]+)?
 //!   {name:uuid} -> 8-4-4-4-12 hex with optional '-'. A '{' that is not a valid {name[:type]} is a literal.

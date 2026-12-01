@@ -1,0 +1,14 @@
+F:\MFastAPI\rust\mfastapi-server\target\debug\deps\unicode_names2-0d9bbef9e12759bb.d: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\jamo.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\iter_str.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated_phf.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated_alias.rs
+
+F:\MFastAPI\rust\mfastapi-server\target\debug\deps\libunicode_names2-0d9bbef9e12759bb.rlib: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\jamo.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\iter_str.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated_phf.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated_alias.rs
+
+F:\MFastAPI\rust\mfastapi-server\target\debug\deps\libunicode_names2-0d9bbef9e12759bb.rmeta: C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\lib.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\jamo.rs C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\iter_str.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated_phf.rs F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated_alias.rs
+
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\lib.rs:
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\jamo.rs:
+C:\Users\noruk\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\unicode_names2-1.3.0\src\iter_str.rs:
+F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated.rs:
+F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated_phf.rs:
+F:\MFastAPI\rust\mfastapi-server\target\debug\build\unicode_names2-7b0df5e14e1f21a8\out/generated_alias.rs:
+
+# env-dep:OUT_DIR=F:\\MFastAPI\\rust\\mfastapi-server\\target\\debug\\build\\unicode_names2-7b0df5e14e1f21a8\\out

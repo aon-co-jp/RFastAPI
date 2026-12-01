@@ -5,13 +5,13 @@
 //! worker が GitHub の最新リリースを調べ、新しければ資産を取得し、**`<資産名>.sha256` と一致したときだけ**
 //! 自分の実行ファイルを入れ替える。次回の起動で一度だけ「更新しました」と表示する。
 //! 信頼の根拠は GitHub への TLS と SHA-256(電子署名ではない)。`.sha256` が無いリリースへは更新しない。
-//! 止めるには環境変数 `MFASTAPI_NO_UPDATE=1`(CI・`CI` 設定時も自動で止まる)。失敗は黙って次回に回す。
+//! 止めるには環境変数 `RFASTAPI_NO_UPDATE=1`(CI・`CI` 設定時も自動で止まる)。失敗は黙って次回に回す。
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const REPO: &str = "aon-co-jp/MFastAPI";
+pub const REPO: &str = "aon-co-jp/RFastAPI";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const INTERVAL_SECS: u64 = 24 * 3600;
 pub const WORKER_ARG: &str = "--self-update-worker";
@@ -41,25 +41,25 @@ pub fn is_newer(tag: &str, current: &str) -> bool {
 /// このOS・CPU向けの資産名(無ければ None)。
 pub fn asset_name() -> Option<&'static str> {
     if cfg!(target_os = "android") {
-        return Some("mfastapi-server-android-aarch64");
+        return Some("rfastapi-server-android-aarch64");
     }
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        return Some("mfastapi-server-linux-x86_64");
+        return Some("rfastapi-server-linux-x86_64");
     }
     if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
-        return Some("mfastapi-server-linux-aarch64");
+        return Some("rfastapi-server-linux-aarch64");
     }
     if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
-        return Some("mfastapi-server-macos-x86_64");
+        return Some("rfastapi-server-macos-x86_64");
     }
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Some("mfastapi-server-macos-arm64");
+        return Some("rfastapi-server-macos-arm64");
     }
     if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
-        return Some("mfastapi-server-windows-x86_64.exe");
+        return Some("rfastapi-server-windows-x86_64.exe");
     }
     if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
-        return Some("mfastapi-server-windows-arm64.exe");
+        return Some("rfastapi-server-windows-arm64.exe");
     }
     None
 }
@@ -158,7 +158,7 @@ fn home() -> Option<PathBuf> {
 }
 
 fn state_dir() -> Option<PathBuf> {
-    Some(home()?.join(".mfastapi"))
+    Some(home()?.join(".rfastapi"))
 }
 
 fn now() -> u64 {
@@ -170,7 +170,7 @@ fn read_state(dir: &Path, name: &str) -> Option<String> {
 }
 
 pub fn disabled() -> bool {
-    std::env::var_os("MFASTAPI_NO_UPDATE").is_some_and(|v| v != "0") || std::env::var_os("CI").is_some()
+    std::env::var_os("RFASTAPI_NO_UPDATE").is_some_and(|v| v != "0") || std::env::var_os("CI").is_some()
 }
 
 /// 起動時に呼ぶ。更新済みの通知と、必要なら切り離した確認の起動だけを行い、すぐ戻る。
@@ -180,7 +180,7 @@ pub fn on_startup(args: &[String]) {
     }
     let Some(dir) = state_dir() else { return };
     if let Some(v) = read_state(&dir, "updated") {
-        eprintln!("mfastapi-server: {} に更新しました(今回の起動から有効)", v.trim());
+        eprintln!("rfastapi-server: {} に更新しました(今回の起動から有効)", v.trim());
         let _ = std::fs::remove_file(dir.join("updated"));
     }
     let last: u64 = read_state(&dir, "last_check").and_then(|s| s.trim().parse().ok()).unwrap_or(0);
@@ -203,7 +203,7 @@ pub fn on_startup(args: &[String]) {
 // ---------- worker ----------
 
 fn curl(args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("curl").args(["-fsSL", "--max-time", "120", "-A", "mfastapi-updater"]).args(args).output().ok()?;
+    let out = Command::new("curl").args(["-fsSL", "--max-time", "120", "-A", "rfastapi-updater"]).args(args).output().ok()?;
     out.status.success().then_some(out.stdout)
 }
 
@@ -230,7 +230,7 @@ pub fn run_worker() -> Result<Option<String>, String> {
     if got != want {
         return Err(format!("sha256 不一致(期待 {want}、実際 {got})"));
     }
-    let tmp = std::env::temp_dir().join(format!("mfastapi-update-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("rfastapi-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let file = tmp.join(name);
@@ -301,8 +301,8 @@ mod tests {
     #[test]
     fn parses_release_json_and_picks_assets() {
         let j = r#"{"tag_name": "v0.4.3", "assets": [
-          {"name": "a", "browser_download_url": "https://github.com/aon-co-jp/MFastAPI/releases/download/v0.4.3/a"},
-          {"name": "a.sha256", "browser_download_url": "https://github.com/aon-co-jp/MFastAPI/releases/download/v0.4.3/a.sha256"}]}"#;
+          {"name": "a", "browser_download_url": "https://github.com/aon-co-jp/RFastAPI/releases/download/v0.4.3/a"},
+          {"name": "a.sha256", "browser_download_url": "https://github.com/aon-co-jp/RFastAPI/releases/download/v0.4.3/a.sha256"}]}"#;
         let (tag, assets) = parse_release(j).unwrap();
         assert_eq!(tag, "v0.4.3");
         assert_eq!(assets.len(), 2);
@@ -312,9 +312,9 @@ mod tests {
 
     #[test]
     fn rejects_untrusted_hosts() {
-        assert!(!is_trusted_url("https://evil.example/aon-co-jp/MFastAPI/releases/download/v1/x"));
-        assert!(!is_trusted_url("https://github.com/other/MFastAPI/releases/download/v1/x"));
-        assert!(!is_trusted_url("http://github.com/aon-co-jp/MFastAPI/releases/download/v1/x"));
+        assert!(!is_trusted_url("https://evil.example/aon-co-jp/RFastAPI/releases/download/v1/x"));
+        assert!(!is_trusted_url("https://github.com/other/RFastAPI/releases/download/v1/x"));
+        assert!(!is_trusted_url("http://github.com/aon-co-jp/RFastAPI/releases/download/v1/x"));
     }
 
     #[test]

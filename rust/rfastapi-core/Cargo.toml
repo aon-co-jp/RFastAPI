@@ -1,8 +1,8 @@
 [package]
-name = "mfastapi-core"
+name = "rfastapi-core"
 version = "0.1.0"
 edition = "2021"
-description = "MFastAPI security core: memory-safe request-value parsing (Pydantic lax int, percent-decoding, query last-wins) with hard limits"
+description = "RFastAPI security core: memory-safe request-value parsing (Pydantic lax int, percent-decoding, query last-wins) with hard limits"
 license = "MIT"
 
 [lib]
