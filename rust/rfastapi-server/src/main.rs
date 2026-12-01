@@ -185,8 +185,17 @@ async fn serve(args: Vec<String>) -> std::io::Result<()> {
             }
             routes_b()
         }
+        #[cfg(feature = "rmojo")]
+        "r" => {
+            let path = args.get(3).expect("usage: rfastapi-server r <port> <ir.json>");
+            let ir = std::fs::read_to_string(path).expect("read IR");
+            rfastapi_server::rmojobridge::routes_from_ir(&ir).unwrap_or_else(|e| {
+                eprintln!("rfastapi-server: {e}");
+                std::process::exit(2);
+            })
+        }
         _ => {
-            eprintln!("usage: rfastapi-server c <port> | b <port> <pydir> (b needs --features python)");
+            eprintln!("usage: rfastapi-server c <port> | r <port> <ir.json> (needs --features rmojo) | b <port> <pydir> (b needs --features python)");
             std::process::exit(2);
         }
     };
