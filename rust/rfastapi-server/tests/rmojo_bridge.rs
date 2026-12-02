@@ -60,5 +60,16 @@ fn rmojo_ir_body_json_and_time_limit() {
     let t = std::time::Instant::now();
     assert_eq!(a.handle("GET", "/slow", "", b"").status, 504);
     assert!(t.elapsed().as_millis() < 2000);
-    assert!(rfastapi_server::rmojobridge::routes_from_ir(&ir.replace("\"workers\":1}]}", "\"workers\":1,\"limits\":{\"mem_mb\":64}}]}")).is_err());
+    assert!(rfastapi_server::rmojobridge::routes_from_ir(&ir.replace("\"workers\":1}]}", "\"workers\":1,\"limits\":{\"mem_mb\":0}}]}")).is_err()); // mem_mb must be positive
+}
+
+#[test]
+fn rmojo_ir_mem_limit() {
+    let ir = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/ir/mem_limit.json")).unwrap();
+    let a = App::new(rfastapi_server::rmojobridge::routes_from_ir(&ir).unwrap()).unwrap();
+    assert_eq!(a.handle("GET", "/big/1000", "", b"").body, "1000"); // under the cap
+    let r = a.handle("GET", "/big/3000000", "", b""); // several tens of MiB -> over 16 MiB
+    assert_eq!(r.status, 507, "{}", r.body);
+    assert_eq!(a.handle("GET", "/big/1000", "", b"").status, 200); // worker recovers
+    assert_eq!(a.handle("GET", "/nolimit/3000000", "", b"").body, "3000000"); // no cap -> allowed
 }

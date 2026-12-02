@@ -1,0 +1,3 @@
+{"routes":[
+{"path":"/big/{n}","name":"big","runtime":"rmojo","source":"def big(n: int) -> int:\n    x = [0] * n\n    return len(x)\n","params":[{"name":"n","in":"path","type":"int"}],"returns":"int","limits":{"mem_mb":16},"workers":1},
+{"path":"/nolimit/{n}","name":"nolimit","runtime":"rmojo","source":"def nolimit(n: int) -> int:\n    x = [0] * n\n    return len(x)\n","params":[{"name":"n","in":"path","type":"int"}],"returns":"int","workers":1}]}

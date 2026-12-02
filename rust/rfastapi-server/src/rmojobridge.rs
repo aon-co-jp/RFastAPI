@@ -35,10 +35,15 @@ pub enum Src {
 /// Full-control builder: per-argument source, `returns_json` (a returned Str is already JSON text and is sent as is),
 /// step budget and wall-clock budget `max_ms` (time limit -> 504).
 pub fn rmojo_handler_ex(source: &str, func: &str, params: Vec<(&'static str, Src)>, returns: Kind, returns_json: bool, max_steps: u64, max_ms: Option<u64>, workers: usize) -> Handler {
+    rmojo_handler_mem(source, func, params, returns, returns_json, max_steps, max_ms, None, workers)
+}
+
+/// Like `rmojo_handler_ex` plus `max_mem_mb`: the per-call peak allocation cap (checked after the call; over the cap -> 507).
+pub fn rmojo_handler_mem(source: &str, func: &str, params: Vec<(&'static str, Src)>, returns: Kind, returns_json: bool, max_steps: u64, max_ms: Option<u64>, max_mem_mb: Option<u64>, workers: usize) -> Handler {
     let (tx, rx) = channel::<Job>();
     let rx = Arc::new(Mutex::new(rx));
     for _ in 0..workers.clamp(1, 64) {
-        spawn_worker(source.to_string(), func.to_string(), max_steps, max_ms, rx.clone());
+        spawn_worker(source.to_string(), func.to_string(), max_steps, max_ms, max_mem_mb, rx.clone());
     }
     make_handler(tx, params, returns, returns_json)
 }
@@ -51,7 +56,7 @@ pub fn default_workers() -> usize {
         .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(8))
 }
 
-fn spawn_worker(src: String, f: String, max_steps: u64, max_ms: Option<u64>, rx: Arc<Mutex<Receiver<Job>>>) {
+fn spawn_worker(src: String, f: String, max_steps: u64, max_ms: Option<u64>, max_mem_mb: Option<u64>, rx: Arc<Mutex<Receiver<Job>>>) {
     std::thread::Builder::new()
         .stack_size(1 << 28)
         .spawn(move || {
@@ -64,10 +69,17 @@ fn spawn_worker(src: String, f: String, max_steps: u64, max_ms: Option<u64>, rx:
                     Err(_) => break,
                 };
                 let Ok((args, reply)) = job else { break };
-                let r = match &prog {
+                let base = crate::memcap::begin();
+                let mut r = match &prog {
                     Ok(p) => p.call_limited(&f, &args, &lim),
                     Err(e) => Err(e.clone()),
                 };
+                if let Some(mb) = max_mem_mb {
+                    let peak = crate::memcap::peak_since(base);
+                    if peak > mb.saturating_mul(1 << 20) {
+                        r = Err(format!("MemoryError: call used {} MiB, over limits.mem_mb={mb}", peak >> 20));
+                    }
+                }
                 let _ = reply.send(r);
             }
         })
@@ -115,7 +127,7 @@ fn make_handler(tx: Sender<Job>, params: Vec<(&'static str, Src)>, returns: Kind
 }
 
 /// Build routes from an IR (JSON):
-/// `{"routes":[{"path","name","method"?,"runtime":"rmojo","source","func"?,"params":[{"name","in":"path|query","type":"int|str"}],"returns":"int|str","limits":{"steps"?,"ms"?}, body params {"in":"body","type":"int|str|json"}, returns "int|str|json","workers"?}]}`.
+/// `{"routes":[{"path","name","method"?,"runtime":"rmojo","source","func"?,"params":[{"name","in":"path|query","type":"int|str"}],"returns":"int|str","limits":{"steps"?,"ms"?,"mem_mb"?}, body params {"in":"body","type":"int|str|json"}, returns "int|str|json","workers"?}]}`.
 /// Only `runtime:"rmojo"` is accepted here; anything else is an error (no silent fallback).
 pub fn routes_from_ir(ir: &str) -> Result<Vec<crate::Route>, String> {
     use crate::{Method, Param, Route};
@@ -164,12 +176,13 @@ pub fn routes_from_ir(ir: &str) -> Result<Vec<crate::Route>, String> {
             }
         }
         let steps = r["limits"]["steps"].as_u64().unwrap_or(50_000_000);
-        if r["limits"].get("mem_mb").is_some() {
-            return Err("IR: limits.mem_mb cannot be enforced by the RMojo runtime (no per-call memory cap); remove it".into());
-        }
+        let mem_mb = match r["limits"].get("mem_mb") {
+            None => None,
+            Some(m) => Some(m.as_u64().filter(|&x| x > 0).ok_or("IR: limits.mem_mb must be a positive integer")?),
+        };
         let ms = r["limits"]["ms"].as_u64();
         let workers = r["workers"].as_u64().map(|w| w as usize).unwrap_or_else(default_workers);
-        out.push(Route { method, body: has_body, path, name, params, returns, handler: rmojo_handler_ex(src, func, hp, returns, returns_json, steps, ms, workers) });
+        out.push(Route { method, body: has_body, path, name, params, returns, handler: rmojo_handler_mem(src, func, hp, returns, returns_json, steps, ms, mem_mb, workers) });
     }
     Ok(out)
 }

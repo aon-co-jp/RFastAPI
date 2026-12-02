@@ -12,6 +12,11 @@ pub mod update;
 #[cfg(feature = "python")]
 pub mod pybridge;
 #[cfg(feature = "rmojo")]
+pub mod memcap;
+#[cfg(feature = "rmojo")]
+#[global_allocator]
+static ALLOC: memcap::CountingAlloc = memcap::CountingAlloc;
+#[cfg(feature = "rmojo")]
 pub mod rmojobridge;
 pub mod server;
 
