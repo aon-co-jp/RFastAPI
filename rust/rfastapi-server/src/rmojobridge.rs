@@ -42,10 +42,22 @@ pub fn rmojo_handler_ex(source: &str, func: &str, params: Vec<(&'static str, Src
 pub fn rmojo_handler_mem(source: &str, func: &str, params: Vec<(&'static str, Src)>, returns: Kind, returns_json: bool, max_steps: u64, max_ms: Option<u64>, max_mem_mb: Option<u64>, workers: usize) -> Handler {
     let (tx, rx) = channel::<Job>();
     let rx = Arc::new(Mutex::new(rx));
-    for _ in 0..workers.clamp(1, 64) {
+    let budget = std::env::var("RFASTAPI_RMOJO_MEM_BUDGET_MB").ok().and_then(|v| v.parse().ok());
+    for _ in 0..workers_for_mem_budget(workers, max_mem_mb, budget) {
         spawn_worker(source.to_string(), func.to_string(), max_steps, max_ms, max_mem_mb, rx.clone());
     }
     make_handler(tx, params, returns, returns_json)
+}
+
+/// Pre-emptive bound on total memory: with a per-call cap `mem_mb` and a route budget `budget_mb`
+/// (env `RFASTAPI_RMOJO_MEM_BUDGET_MB`), at most `budget_mb / mem_mb` workers (min 1) run at once, so the worst
+/// case is bounded BEFORE any call starts. Without either value the count is only clamped to 1..=64.
+pub fn workers_for_mem_budget(workers: usize, mem_mb: Option<u64>, budget_mb: Option<u64>) -> usize {
+    let w = workers.clamp(1, 64);
+    match (mem_mb, budget_mb) {
+        (Some(m), Some(b)) if m > 0 => w.min((b / m).max(1) as usize),
+        _ => w,
+    }
 }
 
 /// Default worker count: available cores, at most 8 (env `RFASTAPI_RMOJO_WORKERS` overrides).

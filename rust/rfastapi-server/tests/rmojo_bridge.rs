@@ -73,3 +73,14 @@ fn rmojo_ir_mem_limit() {
     assert_eq!(a.handle("GET", "/big/1000", "", b"").status, 200); // worker recovers
     assert_eq!(a.handle("GET", "/nolimit/3000000", "", b"").body, "3000000"); // no cap -> allowed
 }
+
+#[test]
+fn rmojo_mem_budget_caps_workers() {
+    use rfastapi_server::rmojobridge::workers_for_mem_budget as f;
+    assert_eq!(f(8, Some(16), Some(64)), 4); // 64/16
+    assert_eq!(f(2, Some(16), Some(64)), 2); // already below
+    assert_eq!(f(8, Some(100), Some(64)), 1); // never below 1
+    assert_eq!(f(8, None, Some(64)), 8); // no per-call cap -> unchanged
+    assert_eq!(f(8, Some(16), None), 8); // no budget -> unchanged
+    assert_eq!(f(100, None, None), 64); // old clamp kept
+}
