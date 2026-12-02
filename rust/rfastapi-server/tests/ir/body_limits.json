@@ -1,0 +1,4 @@
+{"routes":[
+{"path":"/add","name":"add","method":"POST","runtime":"rmojo","source":"def add(a: int, b: int, items) -> int:\n    return a + b + len(items)\n","params":[{"name":"a","in":"body","type":"int"},{"name":"b","in":"body","type":"int"},{"name":"items","in":"body","type":"json"}],"returns":"int","workers":1},
+{"path":"/echo","name":"echo","method":"POST","runtime":"rmojo","source":"def echo(items):\n    return items\n","params":[{"name":"items","in":"body","type":"json"}],"returns":"json","workers":1},
+{"path":"/slow","name":"slow","runtime":"rmojo","source":"def slow() -> int:\n    n = 0\n    while True:\n        n = n + 1\n    return n\n","params":[],"returns":"int","limits":{"steps":100000000000,"ms":150},"workers":1}]}

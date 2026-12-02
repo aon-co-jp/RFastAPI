@@ -45,3 +45,20 @@ fn rmojo_ir_routes() {
     assert_eq!(a.handle("GET", "/sq/12", "", b"").body, "144");
     assert!(rfastapi_server::rmojobridge::routes_from_ir(&ir.replace("\"rmojo\"", "\"python\"")).is_err());
 }
+
+#[test]
+fn rmojo_ir_body_json_and_time_limit() {
+    let ir = r#"{"routes":[
+ {"path":"/add","name":"add","method":"POST","runtime":"rmojo","source":"def add(a: int, b: int, items) -> int:\n    return a + b + len(items)\n","params":[{"name":"a","in":"body","type":"int"},{"name":"b","in":"body","type":"int"},{"name":"items","in":"body","type":"json"}],"returns":"int","workers":1},
+ {"path":"/echo","name":"echo","method":"POST","runtime":"rmojo","source":"def echo(items):\n    return items\n","params":[{"name":"items","in":"body","type":"json"}],"returns":"json","workers":1},
+ {"path":"/slow","name":"slow","runtime":"rmojo","source":"def slow() -> int:\n    n = 0\n    while True:\n        n = n + 1\n    return n\n","params":[],"returns":"int","limits":{"steps":100000000000,"ms":150},"workers":1}]}"#;
+    let a = App::new(rfastapi_server::rmojobridge::routes_from_ir(ir).unwrap()).unwrap();
+    let r = a.handle("POST", "/echo", "", br#"{"items":{"k":[1,2]}}"#);
+    assert_eq!((r.status, r.body.as_str()), (200, r#"{"k":[1,2]}"#));
+    let r = a.handle("POST", "/add", "", br#"{"a":1,"b":2,"items":[1,2,3]}"#); assert_eq!((r.status, r.body.as_str()), (200, "10")); // list arrives as JSON text "[1,2,3]" (7 chars)
+    assert_eq!(a.handle("POST", "/add", "", b"").status, 422);
+    let t = std::time::Instant::now();
+    assert_eq!(a.handle("GET", "/slow", "", b"").status, 504);
+    assert!(t.elapsed().as_millis() < 2000);
+    assert!(rfastapi_server::rmojobridge::routes_from_ir(&ir.replace("\"workers\":1}]}", "\"workers\":1,\"limits\":{\"mem_mb\":64}}]}")).is_err());
+}

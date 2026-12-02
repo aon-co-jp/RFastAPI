@@ -17,12 +17,30 @@ pub fn rmojo_handler(source: &str, func: &str, params: Vec<(&'static str, Kind)>
 /// Same as `rmojo_handler` but with `workers` threads pulling jobs from a shared queue, so slow calls
 /// no longer queue behind one another. `workers` is clamped to 1..=64.
 pub fn rmojo_handler_n(source: &str, func: &str, params: Vec<(&'static str, Kind)>, returns: Kind, max_steps: u64, workers: usize) -> Handler {
+    let ps = params.into_iter().map(|(n, k)| (n, if k == Kind::Int { Src::Int } else { Src::Str })).collect();
+    rmojo_handler_ex(source, func, ps, returns, false, max_steps, None, workers)
+}
+
+/// Where a handler argument comes from. `Body*` read a top-level field of the JSON body; list/dict/other
+/// JSON values (RMojo has no list/dict Value type) are passed to the handler as their JSON text (`BodyAny`).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Src {
+    Int,
+    Str,
+    BodyInt,
+    BodyStr,
+    BodyAny,
+}
+
+/// Full-control builder: per-argument source, `returns_json` (a returned Str is already JSON text and is sent as is),
+/// step budget and wall-clock budget `max_ms` (time limit -> 504).
+pub fn rmojo_handler_ex(source: &str, func: &str, params: Vec<(&'static str, Src)>, returns: Kind, returns_json: bool, max_steps: u64, max_ms: Option<u64>, workers: usize) -> Handler {
     let (tx, rx) = channel::<Job>();
     let rx = Arc::new(Mutex::new(rx));
     for _ in 0..workers.clamp(1, 64) {
-        spawn_worker(source.to_string(), func.to_string(), max_steps, rx.clone());
+        spawn_worker(source.to_string(), func.to_string(), max_steps, max_ms, rx.clone());
     }
-    make_handler(tx, params, returns)
+    make_handler(tx, params, returns, returns_json)
 }
 
 /// Default worker count: available cores, at most 8 (env `RFASTAPI_RMOJO_WORKERS` overrides).
@@ -33,12 +51,12 @@ pub fn default_workers() -> usize {
         .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(8))
 }
 
-fn spawn_worker(src: String, f: String, max_steps: u64, rx: Arc<Mutex<Receiver<Job>>>) {
+fn spawn_worker(src: String, f: String, max_steps: u64, max_ms: Option<u64>, rx: Arc<Mutex<Receiver<Job>>>) {
     std::thread::Builder::new()
         .stack_size(1 << 28)
         .spawn(move || {
             let prog: Result<CompiledProgram, String> = rmojo::compile_source(&src);
-            let lim = Limits { max_steps, max_ms: None };
+            let lim = Limits { max_steps, max_ms };
             loop {
                 // hold the queue lock only while waiting for a job, never while running it
                 let job = match rx.lock() {
@@ -56,14 +74,25 @@ fn spawn_worker(src: String, f: String, max_steps: u64, rx: Arc<Mutex<Receiver<J
         .expect("spawn rmojo worker");
 }
 
-fn make_handler(tx: Sender<Job>, params: Vec<(&'static str, Kind)>, returns: Kind) -> Handler {
+fn make_handler(tx: Sender<Job>, params: Vec<(&'static str, Src)>, returns: Kind, returns_json: bool) -> Handler {
     let tx = Arc::new(Mutex::new(tx));
     Box::new(move |a: &Args| {
+        let field = |n: &str| a.json().and_then(|j| j.get(n));
         let vals: Vec<Value> = params
             .iter()
             .map(|(n, k)| match k {
-                Kind::Int => Value::Int(a.int(n)),
-                Kind::Str => Value::Str(a.str(n).to_string()),
+                Src::Int => Value::Int(a.int(n)),
+                Src::Str => Value::Str(a.str(n).to_string()),
+                Src::BodyInt => Value::Int(field(n).and_then(|v| v.as_i64()).unwrap_or(0)),
+                Src::BodyStr => Value::Str(field(n).and_then(|v| v.as_str()).unwrap_or("").to_string()),
+                Src::BodyAny => match field(n) {
+                    Some(serde_json::Value::Bool(b)) => Value::Bool(*b),
+                    Some(serde_json::Value::Number(x)) if x.is_i64() => Value::Int(x.as_i64().unwrap()),
+                    Some(serde_json::Value::Number(x)) => Value::Float(x.as_f64().unwrap_or(0.0)),
+                    Some(serde_json::Value::String(s)) => Value::Str(s.clone()),
+                    Some(serde_json::Value::Null) | None => Value::Null,
+                    Some(o) => Value::Str(o.to_string()), // list / dict -> JSON text
+                },
             })
             .collect();
         let (rtx, rrx) = channel();
@@ -72,9 +101,13 @@ fn make_handler(tx: Sender<Job>, params: Vec<(&'static str, Kind)>, returns: Kin
         }
         match rrx.recv() {
             Ok(Ok(Value::Int(i))) if returns == Kind::Int => Resp::json(200, i.to_string()),
+            Ok(Ok(Value::Str(s))) if returns == Kind::Str && returns_json => {
+                if serde_json::from_str::<serde_json::Value>(&s).is_ok() { Resp::json(200, s) } else { Resp::detail(500, "rmojo handler returned invalid JSON text") }
+            }
             Ok(Ok(Value::Str(s))) if returns == Kind::Str => Resp::json(200, serde_json::Value::String(s).to_string()),
             Ok(Ok(_)) => Resp::detail(500, "rmojo handler returned an unexpected type"),
-            Ok(Err(e)) if e.starts_with("LimitError") => Resp::detail(504, "handler exceeded its step limit"),
+            Ok(Err(e)) if e.starts_with("LimitError") => Resp::detail(504, "handler exceeded its step or time limit"),
+            Ok(Err(e)) if e.starts_with("MemoryError") => Resp::detail(507, &e),
             Ok(Err(e)) => Resp::detail(400, &e),
             Err(_) => Resp::detail(503, "rmojo worker unavailable"),
         }
@@ -82,7 +115,7 @@ fn make_handler(tx: Sender<Job>, params: Vec<(&'static str, Kind)>, returns: Kin
 }
 
 /// Build routes from an IR (JSON):
-/// `{"routes":[{"path","name","method"?,"runtime":"rmojo","source","func"?,"params":[{"name","in":"path|query","type":"int|str"}],"returns":"int|str","limits":{"steps"?},"workers"?}]}`.
+/// `{"routes":[{"path","name","method"?,"runtime":"rmojo","source","func"?,"params":[{"name","in":"path|query","type":"int|str"}],"returns":"int|str","limits":{"steps"?,"ms"?}, body params {"in":"body","type":"int|str|json"}, returns "int|str|json","workers"?}]}`.
 /// Only `runtime:"rmojo"` is accepted here; anything else is an error (no silent fallback).
 pub fn routes_from_ir(ir: &str) -> Result<Vec<crate::Route>, String> {
     use crate::{Method, Param, Route};
@@ -103,7 +136,9 @@ pub fn routes_from_ir(ir: &str) -> Result<Vec<crate::Route>, String> {
         let name = leak(r["name"].as_str().unwrap_or(path));
         let src = r["source"].as_str().ok_or("IR: source missing")?;
         let func = r["func"].as_str().unwrap_or(name);
-        let returns = kind(r["returns"].as_str().unwrap_or("int"))?;
+        let rets = r["returns"].as_str().unwrap_or("int");
+        let returns_json = rets == "json";
+        let returns = if returns_json { Kind::Str } else { kind(rets)? };
         let method = match r["method"].as_str().unwrap_or("GET") {
             "GET" => Method::Get,
             "POST" => Method::Post,
@@ -112,16 +147,29 @@ pub fn routes_from_ir(ir: &str) -> Result<Vec<crate::Route>, String> {
             "DELETE" => Method::Delete,
             o => return Err(format!("IR: unknown method {o}")),
         };
-        let (mut params, mut hp) = (Vec::new(), Vec::new());
+        let (mut params, mut hp, mut has_body) = (Vec::new(), Vec::new(), false);
         for p in r["params"].as_array().cloned().unwrap_or_default() {
             let n = leak(p["name"].as_str().ok_or("IR: param name missing")?);
-            let k = kind(p["type"].as_str().unwrap_or("int"))?;
-            params.push(if p["in"].as_str() == Some("path") { Param::path(n, k) } else { Param::query(n, k) });
-            hp.push((n, k));
+            let ty = p["type"].as_str().unwrap_or("int");
+            match p["in"].as_str() {
+                Some("body") => {
+                    has_body = true;
+                    hp.push((n, match ty { "int" => Src::BodyInt, "str" => Src::BodyStr, "json" | "any" => Src::BodyAny, o => return Err(format!("IR: unknown body type {o}")) }));
+                }
+                loc => {
+                    let k = kind(ty)?;
+                    params.push(if loc == Some("path") { Param::path(n, k) } else { Param::query(n, k) });
+                    hp.push((n, if k == Kind::Int { Src::Int } else { Src::Str }));
+                }
+            }
         }
         let steps = r["limits"]["steps"].as_u64().unwrap_or(50_000_000);
+        if r["limits"].get("mem_mb").is_some() {
+            return Err("IR: limits.mem_mb cannot be enforced by the RMojo runtime (no per-call memory cap); remove it".into());
+        }
+        let ms = r["limits"]["ms"].as_u64();
         let workers = r["workers"].as_u64().map(|w| w as usize).unwrap_or_else(default_workers);
-        out.push(Route { method, body: false, path, name, params, returns, handler: rmojo_handler_n(src, func, hp, returns, steps, workers) });
+        out.push(Route { method, body: has_body, path, name, params, returns, handler: rmojo_handler_ex(src, func, hp, returns, returns_json, steps, ms, workers) });
     }
     Ok(out)
 }
