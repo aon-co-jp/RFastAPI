@@ -550,3 +550,17 @@ Situação: um framework Python compatível com FastAPI e com núcleo em Rust. R
 **RMojo 側の要望(RMojo は変更していない)**: インタープリターに `max_mem_bytes`(Limits)を足し、割り当て時に `MemoryError` を返してほしい(`max_steps`/`max_ms` と同じ層)。これが入れば 507 を呼び出し中に出せる。
 **English**: Findings: stopping mid-call from RFastAPI alone is not safe: returning null/panicking from the allocator is undefined behaviour or aborts the whole process, and a watchdog thread cannot interrupt RMojo (no cancel hook). What RFastAPI can do alone was implemented as a **per-route memory budget**: env `RFASTAPI_RMOJO_MEM_BUDGET_MB` and `limits.mem_mb` cap the concurrent workers at `budget / mem_mb` (min 1) via `workers_for_mem_budget`, bounding the worst case (workers x cap) before any call starts. Default (no env) is unchanged. Test `rmojo_mem_budget_caps_workers` added; the whole cargo test suite with the rmojo feature passes. **Unverified**: a live-server measurement with the env set; the 507 itself is still raised after the call, not mid-call.
 **Request to RMojo (RMojo was not changed)**: add `max_mem_bytes` to `Limits` and return `MemoryError` at allocation time (same layer as `max_steps`/`max_ms`); then 507 can fire mid-call.
+
+## 2026-12-05 opentelemetry-api 1.46.0 を除外 / Exclude opentelemetry-api 1.46.0
+
+**日本語**
+- 症状: 最新を入れると FastAPI のアプリが全リクエストで 500(`TypeError: get_logger() takes 1 positional argument ...`)。
+- 確認(WSL): fastapi 0.165.1 は opentelemetry-api 1.46.0 で失敗し、1.45.0 では 200。
+- 対応: 生成する `requirements.txt` と CI の `pip install` に `opentelemetry-api!=1.46.0` を足した。この版だけを除くので、直った後の版はそのまま入る。
+- すでに生成したアプリは、この1行を自分で足してください。
+
+**English**
+- Symptom: with the latest packages every request to a FastAPI app returned 500 (`TypeError: get_logger() takes 1 positional argument ...`).
+- Verified (WSL): fastapi 0.165.1 fails with opentelemetry-api 1.46.0 and returns 200 with 1.45.0.
+- Fix: added `opentelemetry-api!=1.46.0` to generated `requirements.txt` files and CI `pip install` lines. Only that release is excluded, so later fixed releases are picked up.
+- Apps generated earlier need that line added by hand.
