@@ -32,7 +32,7 @@ jobs:
           CIBW_BEFORE_ALL_WINDOWS: "rustup target add i686-pc-windows-msvc"
           CIBW_BEFORE_ALL_LINUX: "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
           CIBW_ENVIRONMENT_LINUX: 'PATH="$HOME/.cargo/bin:$PATH"'
-          CIBW_TEST_REQUIRES: "fastapi httpx"
+          CIBW_TEST_REQUIRES: "fastapi httpx opentelemetry-api!=1.46.0"
           # Rust拡張が既定のバックエンドとして入っていること + 等価性テスト
           CIBW_TEST_COMMAND: "python -c \"import rfastapi; assert rfastapi.backend()=='rust', rfastapi.backend()\" && python -m rfastapi_equiv_selftest"
       - uses: actions/upload-artifact@v4

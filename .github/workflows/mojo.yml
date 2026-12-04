@@ -30,7 +30,7 @@ jobs:
       - name: Differential test vs Starlette + router equivalence
         run: |
           . .venv/bin/activate
-          uv pip install starlette fastapi httpx
+          uv pip install starlette fastapi httpx "opentelemetry-api!=1.46.0"
           export PYTHONPATH="$PWD/build:$PWD/python" RFASTAPI_LIB="$PWD/build/librfastapi.so"
           python bench/diff_table.py 5000
           python -c "import rfastapi.accel as a; print('table impl:', a._ext.__name__)"

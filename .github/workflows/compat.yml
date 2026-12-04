@@ -30,7 +30,7 @@ jobs:
       - name: Rust unit tests
         run: cargo test --release --manifest-path rust/rfastapi-core/Cargo.toml
       - name: Build and install (Rust extension is the default backend)
-        run: pip install ".[fastapi]" httpx pydantic
+        run: pip install ".[fastapi]" httpx pydantic "opentelemetry-api!=1.46.0"
       - name: Backend is Rust
         run: python -c "import rfastapi; assert rfastapi.backend()=='rust', rfastapi.backend()"
       - name: Router equivalence vs Starlette and FastAPI
@@ -41,7 +41,7 @@ jobs:
           RFASTAPI_RS_LIB=$PWD/rust/rfastapi-core/target/release/librfastapi_core.so PYTHONPATH=python python tests/test_rust_core.py
       - name: Rust HTTP server (stage C) vs real FastAPI on uvicorn
         run: |
-          pip install uvicorn
+          pip install uvicorn "opentelemetry-api!=1.46.0"
           cargo build --release --manifest-path rust/rfastapi-server/Cargo.toml
           rust/rfastapi-server/target/release/rfastapi-server c 8831 &
           sleep 3

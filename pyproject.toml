@@ -12,7 +12,8 @@ dependencies = ["starlette"]
 license = { text = "MIT" }
 
 [project.optional-dependencies]
-fastapi = ["fastapi"]
+# opentelemetry-api 1.46.0 breaks recent FastAPI (every request fails)
+fastapi = ["fastapi", "opentelemetry-api!=1.46.0"]
 
 [project.urls]
 Homepage = "https://github.com/aon-co-jp/RFastAPI"
