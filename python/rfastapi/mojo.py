@@ -63,9 +63,18 @@ def mojo_endpoint(fn, params, returns=None, name=None, error_status=400, runtime
             raise HTTPException(status_code=status, detail=str(e))
         raise ValueError(str(e))
 
-    def endpoint(**kwargs):
-        resp = kwargs.pop("_mf_response", None)
-        args = [kwargs[n] for n in names]
+    # Bind direct calls to the same public parameter order exposed to FastAPI.
+    # The injected Response is optional outside the framework.
+    call_signature = inspect.Signature(plist)
+    response_name = "_mf_response"
+    while response_name in params:
+        response_name += "_"
+
+    def endpoint(*positional, **kwargs):
+        resp = kwargs.pop(response_name, None)
+        bound = call_signature.bind(*positional, **kwargs)
+        bound.apply_defaults()
+        args = [bound.arguments[n] for n in names]
         used = None
         try:
             if runtime != "rmojo" and fn is not None:
@@ -85,7 +94,7 @@ def mojo_endpoint(fn, params, returns=None, name=None, error_status=400, runtime
         return out
 
     if Response is not None:  # 実行系ヘッダー用(FastAPI が注入する)
-        plist.append(inspect.Parameter("_mf_response", inspect.Parameter.KEYWORD_ONLY, annotation=Response))
+        plist.append(inspect.Parameter(response_name, inspect.Parameter.KEYWORD_ONLY, annotation=Response))
     endpoint.__signature__ = inspect.Signature(
         plist, return_annotation=returns if returns is not None else inspect.Signature.empty)
     endpoint.__name__ = name or getattr(fn, "__name__", "mojo_endpoint")
