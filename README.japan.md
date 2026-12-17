@@ -568,3 +568,9 @@ Situação: um framework Python compatível com FastAPI e com núcleo em Rust. R
 設定済みの Python 環境で `python -m pytest -q tests` を実行し、正常応答と検証エラーを比較します。
 
 [PORTING.md](PORTING.md) · [POLICY.md](POLICY.md) · [AGENTS.md](AGENTS.md)
+
+## 設計案
+
+検証モジュールには Python 互換のホストを1つ使います。`rfastapi_path_matches` で非 ASCII パスを含めて Python と Mojo の呼び出し結果を比較します。
+
+[Reaxt](https://github.com/aon-co-jp/Reaxt/blob/main/HYBRID.md) · [Rnpm](https://github.com/aon-co-jp/Rnpm) · [RStd](https://github.com/aon-co-jp/RStd/blob/main/MEMORY.md)

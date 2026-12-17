@@ -257,3 +257,15 @@ Run `python -m pytest -q tests` in the configured Python environment. Compare va
 設定済みの Python 環境で `python -m pytest -q tests` を実行し、正常応答と検証エラーを比較します。
 
 Record the revision, environment, expected and actual results. / 対象コミット、環境、期待値、実測値を記録します。
+
+## RFastAPI — proposed migration trial / 移行試験案
+
+Use one Python-compatible host for a validation module. Compare Python and Mojo callers at `rfastapi_path_matches`, including non-ASCII paths.
+
+Validate signed lengths before conversion and keep the input allocation alive throughout the call.
+
+検証モジュールには Python 互換のホストを1つ使います。`rfastapi_path_matches` で非 ASCII パスを含めて Python と Mojo の呼び出し結果を比較します。
+
+符号付きの長さは型変換前に検証し、呼び出し中は入力領域を保持します。
+
+[Reaxt](https://github.com/aon-co-jp/Reaxt/blob/main/HYBRID.md) · [Rnpm](https://github.com/aon-co-jp/Rnpm) · [RStd](https://github.com/aon-co-jp/RStd/blob/main/MEMORY.md)

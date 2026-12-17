@@ -1,6 +1,6 @@
 > Latest translations / 翻訳の最新版: [0-LATEST-TRANSLATIONS.md](0-LATEST-TRANSLATIONS.md)
 
-﻿# RFastAPI
+# RFastAPI
 
 RFastAPI is a FastAPI-compatible Python web framework with performance-critical routing, request parsing, and server components implemented in Rust. It also includes experimental Mojo integrations and a C ABI for native functions.
 
@@ -114,3 +114,9 @@ The Rust server is distributed as standalone CI-built binaries for the supported
 Run `python -m pytest -q tests` in the configured Python environment. Compare validation errors as well as successful responses.
 
 [PORTING.md](PORTING.md) · [POLICY.md](POLICY.md) · [AGENTS.md](AGENTS.md)
+
+## Design proposal
+
+Use one Python-compatible host for a validation module. Compare Python and Mojo callers at `rfastapi_path_matches`, including non-ASCII paths.
+
+[Reaxt](https://github.com/aon-co-jp/Reaxt/blob/main/HYBRID.md) · [Rnpm](https://github.com/aon-co-jp/Rnpm) · [RStd](https://github.com/aon-co-jp/RStd/blob/main/MEMORY.md)
