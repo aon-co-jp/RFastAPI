@@ -249,3 +249,11 @@ Status: a FastAPI-compatible Python framework with a Rust core. Recently CI was 
 - Verified (WSL): fastapi 0.165.1 fails with opentelemetry-api 1.46.0 and returns 200 with 1.45.0.
 - Fix: added `opentelemetry-api!=1.46.0` to generated `requirements.txt` files and CI `pip install` lines. Only that release is excluded, so later fixed releases are picked up.
 - Apps generated earlier need that line added by hand.
+
+## RFastAPI — migration checklist / 移行時の確認
+
+Run `python -m pytest -q tests` in the configured Python environment. Compare validation errors as well as successful responses.
+
+設定済みの Python 環境で `python -m pytest -q tests` を実行し、正常応答と検証エラーを比較します。
+
+Record the revision, environment, expected and actual results. / 対象コミット、環境、期待値、実測値を記録します。
