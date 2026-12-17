@@ -71,3 +71,17 @@
 State the Python and FastAPI versions tested. Track experimental Mojo bindings separately.
 
 検証した Python と FastAPI のバージョンを明記します。実験段階の Mojo バインディングは別に管理します。
+
+## RFastAPI — design review / 設計審査
+
+Validate signed lengths before conversion and keep the input allocation alive throughout the call.
+
+符号付きの長さは型変換前に検証し、呼び出し中は入力領域を保持します。
+
+Use one versionless Cosmo graph with trusted operations or generated ConnectRPC. No REST. Before subgraph or Protobuf deployment, run `wgc subgraph check` in CI. Deprecate fields and verify zero usage before removal.
+
+通信には Cosmo の単一グラフと許可済み操作または生成した ConnectRPC を使い、REST と版別経路は設けません。サブグラフや Protobuf の配備前に CI で `wgc subgraph check` を実行します。項目は非推奨化し、利用ゼロを確認してから削除します。
+
+Prefer safe slices. Document allocation bounds, alignment, initialized length, overlap and ownership before any unsafe access.
+
+安全なスライスを優先し、unsafe 操作の前に確保範囲、整列、初期化済みの長さ、領域の重複、所有権を明記します。

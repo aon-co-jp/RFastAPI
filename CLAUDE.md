@@ -241,3 +241,11 @@ State the Python and FastAPI versions tested. Track experimental Mojo bindings s
 検証した Python と FastAPI のバージョンを明記します。実験段階の Mojo バインディングは別に管理します。
 
 Use the checks in [AGENTS.md](AGENTS.md) for Claude, ChatGPT and Codex. / Claude、ChatGPT、Codex で同じ確認手順を使います。
+
+## RFastAPI — proposal review / 設計案の確認
+
+Validate signed lengths before conversion and keep the input allocation alive throughout the call.
+
+符号付きの長さは型変換前に検証し、呼び出し中は入力領域を保持します。
+
+Check [PORTING.md](PORTING.md) and [POLICY.md](POLICY.md). Keep proposals separate from measured results. / 設計案と実測結果を区別します。 [AGENTS.md](AGENTS.md)
