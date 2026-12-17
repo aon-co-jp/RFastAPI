@@ -124,3 +124,9 @@ Use one Python-compatible host for a validation module. Compare Python and Mojo 
 A Python host reuses validation code. A native Rust host reduces language crossings but may require porting validators.
 
 **Trial proposal** — Choose one host per listener after comparing error compatibility and p95 latency on identical requests.
+
+## VPS · aruaru-db
+
+VPS の通常運用では aruaru-db だけを使います。MongoDB は接続確認用に設定済みで、通常は停止しています。二重書き込みは無効です。
+
+The VPS uses aruaru-db alone. MongoDB is configured for connection tests and stays stopped during normal operation. Dual writes are disabled.
