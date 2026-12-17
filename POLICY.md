@@ -65,3 +65,9 @@
 - Verified (WSL): fastapi 0.165.1 fails with opentelemetry-api 1.46.0 and returns 200 with 1.45.0.
 - Fix: added `opentelemetry-api!=1.46.0` to generated `requirements.txt` files and CI `pip install` lines. Only that release is excluded, so later fixed releases are picked up.
 - Apps generated earlier need that line added by hand.
+
+## RFastAPI — acceptance criteria / 判定基準
+
+State the Python and FastAPI versions tested. Track experimental Mojo bindings separately.
+
+検証した Python と FastAPI のバージョンを明記します。実験段階の Mojo バインディングは別に管理します。

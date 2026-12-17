@@ -108,3 +108,9 @@ The Rust server is distributed as standalone CI-built binaries for the supported
 - FastAPI documentation: <https://fastapi.tiangolo.com/>
 - FastAPI source: <https://github.com/fastapi/fastapi>
 - Releases: <https://github.com/aon-co-jp/RFastAPI/releases>
+
+## Compatibility check
+
+Run `python -m pytest -q tests` in the configured Python environment. Compare validation errors as well as successful responses.
+
+[PORTING.md](PORTING.md) · [POLICY.md](POLICY.md) · [AGENTS.md](AGENTS.md)
