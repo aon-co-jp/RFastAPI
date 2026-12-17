@@ -48,7 +48,7 @@ Japanese and English are always the newest. Other languages are not translated e
 - العربية / ar: not yet / まだ
 - فارسی / fa: not yet / まだ
 
-## README.md
+## README.japan.md
 
 - 日本語 / ja: 2026-12-05 (latest)
 - English / en: 2026-11-25 (older than 2026-12-05)
