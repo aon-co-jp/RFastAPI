@@ -120,3 +120,9 @@ Run `python -m pytest -q tests` in the configured Python environment. Compare va
 Use one Python-compatible host for a validation module. Compare Python and Mojo callers at `rfastapi_path_matches`, including non-ASCII paths.
 
 [Reaxt](https://github.com/aon-co-jp/Reaxt/blob/main/HYBRID.md) · [Rnpm](https://github.com/aon-co-jp/Rnpm) · [RStd](https://github.com/aon-co-jp/RStd/blob/main/MEMORY.md)
+
+## Open choice
+
+A Python host reuses validation code. A native Rust host reduces language crossings but may require porting validators.
+
+**Trial proposal** — Choose one host per listener after comparing error compatibility and p95 latency on identical requests.
