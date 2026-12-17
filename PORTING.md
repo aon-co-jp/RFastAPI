@@ -269,3 +269,17 @@ Validate signed lengths before conversion and keep the input allocation alive th
 符号付きの長さは型変換前に検証し、呼び出し中は入力領域を保持します。
 
 [Reaxt](https://github.com/aon-co-jp/Reaxt/blob/main/HYBRID.md) · [Rnpm](https://github.com/aon-co-jp/Rnpm) · [RStd](https://github.com/aon-co-jp/RStd/blob/main/MEMORY.md)
+
+## Open choice / 未決の選択肢
+
+A Python host reuses validation code. A native Rust host reduces language crossings but may require porting validators.
+
+Python ホストは検証コードを再利用できます。Rust ホストは言語間呼び出しが減る一方、検証処理の移植が必要な場合があります。
+
+**Trial proposal / 試行案**
+
+Choose one host per listener after comparing error compatibility and p95 latency on identical requests.
+
+同一リクエストでエラー互換性と応答時間の95パーセンタイルを比較し、待ち受け先ごとにホストを1つ選びます。
+
+Record the baseline, identical input, observed difference and reversal condition. / 基準構成、共通入力、実測差、元に戻す条件を記録します。

@@ -574,3 +574,9 @@ Situação: um framework Python compatível com FastAPI e com núcleo em Rust. R
 検証モジュールには Python 互換のホストを1つ使います。`rfastapi_path_matches` で非 ASCII パスを含めて Python と Mojo の呼び出し結果を比較します。
 
 [Reaxt](https://github.com/aon-co-jp/Reaxt/blob/main/HYBRID.md) · [Rnpm](https://github.com/aon-co-jp/Rnpm) · [RStd](https://github.com/aon-co-jp/RStd/blob/main/MEMORY.md)
+
+## 未決の選択肢
+
+Python ホストは検証コードを再利用できます。Rust ホストは言語間呼び出しが減る一方、検証処理の移植が必要な場合があります。
+
+**試行案** — 同一リクエストでエラー互換性と応答時間の95パーセンタイルを比較し、待ち受け先ごとにホストを1つ選びます。
