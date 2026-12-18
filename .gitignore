@@ -8,3 +8,4 @@ dist/
 *.whl
 *.pyc
 rust/rfastapi-server/target/
+**/target/
