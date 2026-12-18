@@ -46,6 +46,10 @@ def mojo_endpoint(fn, params, returns=None, name=None, error_status=400, runtime
     if runtime == "rmojo" and rm is None:
         raise ValueError("runtime='rmojo' needs source=")
     fname = func or name or getattr(fn, "__name__", None)
+    if fn is None and rm is None:
+        raise ValueError("provide a callable or an available RMojo handler")
+    if rm is not None and not fname:
+        raise ValueError("RMojo requires a function name")
     names = list(params)
     plist = []
     for n in names:

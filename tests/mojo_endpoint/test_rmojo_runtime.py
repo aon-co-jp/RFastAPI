@@ -49,5 +49,11 @@ class RmojoRuntime(unittest.TestCase):
         with self.assertRaises(ValueError): mojo_endpoint(None, {"n": int}, runtime="x")
 
 
+class TestRuntimeConfiguration(unittest.TestCase):
+    def test_no_backend_is_rejected_before_dispatch(self):
+        with self.assertRaisesRegex(ValueError, "provide a callable"):
+            mojo_endpoint(None, {}, runtime="auto")
+
+
 if __name__ == "__main__":
     unittest.main()
