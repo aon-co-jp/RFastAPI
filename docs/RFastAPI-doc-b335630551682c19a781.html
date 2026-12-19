@@ -1,0 +1,179 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RFastAPI · README.md</title><style>
+:root{color-scheme:light dark;--ink:#172d43;--muted:#4b6176;--bg:#f6f9fc;--paper:#fff;--line:#d5e1eb;--link:#095ba7}
+@media(prefers-color-scheme:dark){:root{--ink:#eef5fc;--muted:#b4c7d8;--bg:#101822;--paper:#182535;--line:#344a61;--link:#8acaff}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:24px 16px 64px;color:var(--ink);background:var(--bg);font:17px/1.75 system-ui,sans-serif;overflow-wrap:anywhere}
+header,nav,.langs,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+a{color:var(--link);text-underline-offset:3px}
+summary{cursor:pointer;color:var(--link);font-weight:600}
+details{padding:10px 0}
+nav a,.langs a{padding:6px 12px;border:1px solid var(--line);border-radius:7px;background:var(--paper);text-decoration:none}
+nav a:hover,.langs a:hover{border-color:var(--link)}
+a[aria-current]{background:#125ca3;color:white}
+h1{font-size:clamp(1.5rem,4vw,2.1rem);line-height:1.35;margin:24px 0}
+section{margin-top:2rem;border-top:2px solid var(--link);padding-top:1rem}h2{font-size:1.4rem;margin:0 0 12px}article h3{margin:0}
+article{scroll-margin-top:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:18px 0;padding:clamp(14px,3vw,28px)}
+article:target{border-color:var(--link)}
+pre{direction:ltr;overflow:auto;padding:16px;border-radius:8px;background:#102339;color:#e6f4ff;font:14px/1.6 monospace;text-align:left}
+footer,.label{font-size:.9rem;color:var(--muted)}
+table{display:block;overflow:auto}td,th{padding:.4rem;border:1px solid var(--line)}body{overflow-wrap:anywhere}</style><body><nav><a href="RFastAPI-catalog.html#usage">操作説明書 / User guide</a><a href="https://github.com/aon-co-jp/RFastAPI/blob/main/README.md">GitHub</a></nav><main dir="auto"><h1>RFastAPI</h1>
+<p><a href="https://easy-web.tokyo/pl2pl/docs/RFastAPI-catalog.html">User guide, development and security</a></p>
+<p>RFastAPI is a FastAPI-compatible Python web framework with performance-critical routing, request parsing, and server components implemented in Rust. It also includes experimental Mojo integrations and a C ABI for native functions.</p>
+<p><a href="RFastAPI-doc-fbac5d0dba2a50c7f751.html">日本語版はこちら（Japanese documentation）</a></p>
+<blockquote>
+<p><strong>Project status:</strong> The compatibility claims below describe measured coverage, not complete FastAPI compatibility. Features outside the listed test scope remain unsupported or unverified. RFastAPI is not published on PyPI; use the GitHub releases and repository instructions.</p>
+</blockquote>
+<h2>Name and package</h2>
+<p>The project was renamed from FastAPIM to <strong>RFastAPI</strong> on 2026-11-15. The Python package and import name is <code>rfastapi</code>. Native extension modules are named <code>rfastapi_rust</code>, <code>rfastapi_cext</code>, <code>rfastapi_native</code>, and <code>rfastapi_handlers</code>; the environment variable prefix is <code>RFASTAPI_</code>; C ABI symbols use the <code>rfastapi_*</code> prefix. If you previously used <code>fastapim</code>, migrate to <code>rfastapi</code>. Artifacts for releases through v0.2.0 retain their historical <code>fastapim-*</code> filenames.</p>
+<h2>Architecture</h2>
+<ul>
+<li><strong>Python API:</strong> Familiar FastAPI-style application definitions and integrations.</li>
+<li><strong>Rust core:</strong> The default acceleration backend for route matching and selected request parsing. The <code>rfastapi_rust</code> PyO3 extension is selected by <code>rfastapi.backend()</code> when available; installation can still fall back to the Python implementation when a native build is unavailable.</li>
+<li><strong>Rust HTTP server:</strong> <code>rust/rfastapi-server</code> uses Hyper and Tokio. It supports typed Rust handlers, optional embedded Python handlers, and an optional RMojo execution path.</li>
+<li><strong>Mojo and C implementations:</strong> <code>mojo/</code> and <code>c/</code> retain reference and comparison implementations. The C ABI allows Python <code>ctypes</code> callers to use native helpers without depending on a particular Python ABI.</li>
+</ul>
+<p>The implementation is Python-facing and Rust-centered. C++ is not part of the architecture.</p>
+<h2>Install and run tests</h2>
+<p>The project is not currently published on PyPI. From a checkout, install the Python dependencies and run the test suite:</p>
+<pre><code class="language-bash">python -m pip install fastapi pytest
+python -m pytest -q tests
+</code></pre>
+<p>The Rust and Mojo components have dedicated scripts under <code>scripts/</code>. For example, on WSL with Ubuntu:</p>
+<pre><code class="language-bash">wsl -d Ubuntu -- bash /mnt/f/RFastAPI/scripts/setup-mojo-wsl.sh
+wsl -d Ubuntu -- bash /mnt/f/RFastAPI/scripts/build-mojo-wsl.sh
+wsl -d Ubuntu -- bash /mnt/f/RFastAPI/scripts/test-rust-server-wsl.sh
+</code></pre>
+<p>Use the scripts from PowerShell when they are Windows-facing; Git Bash may rewrite <code>/mnt/...</code> paths. Mojo is a nightly toolchain and its syntax can change, so check the setup script and current CI configuration for the tested version.</p>
+<h2>Compatibility and verification</h2>
+<p>RFastAPI checks compatibility by comparing behavior with real FastAPI and Starlette implementations. The CI compatibility workflow runs on pushes and pull requests and covers the configured Python versions.</p>
+<p>Measured coverage includes:</p>
+<ul>
+<li>Starlette-style route matching, path parameters, method errors, redirects, and WebSocket routing in the documented test scope.</li>
+<li>Integer and query-string parsing compared with Pydantic and <code>urllib.parse.parse_qsl</code>.</li>
+<li>FastAPI-compatible validation responses (422) and OpenAPI output for the implemented server routes.</li>
+<li>Differential fuzzing of route matching against Starlette.</li>
+<li>Python wheels and Rust server binaries built by CI for the platforms listed in the release workflow.</li>
+</ul>
+<p>Some recorded measurements are specific to WSL Ubuntu and the listed dependency versions. They should not be treated as universal performance guarantees. In one benchmark, the compiled extension's <code>RouteTable</code> improved route-table lookup for larger tables; the <code>ctypes</code> call overhead can make small or early-hit searches slower.</p>
+<h3>Compatibility limits</h3>
+<p>RFastAPI is not a drop-in implementation of every FastAPI, Starlette, or Pydantic feature. In particular, the README's measured server coverage does not claim full support for dependency injection (<code>Depends</code>), arbitrary Pydantic request-body models, middleware, every Starlette converter, or all HTTP behaviors. See <code>README.japan.md</code> and the tests for the detailed scope and known differences.</p>
+<p>The Rust server supports GET, HEAD, POST, PUT, PATCH, and DELETE, JSON request bodies, OpenAPI output, and the documented error behavior. Its RMojo integration supports IR routes with the <code>rmojo</code> runtime, worker limits, execution-time limits, and memory accounting. Memory limits are checked after a call; they do not forcibly interrupt allocation mid-call. Lists and dictionaries in that path are represented as JSON text rather than native Mojo collection values.</p>
+<h2>Native platforms</h2>
+<p>Platform status differs between the Python framework, native helper library, and Mojo runtime:</p>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux x86-64</td>
+<td>C and Mojo native helpers tested; Python and Rust server workflows are available in CI.</td>
+</tr>
+<tr>
+<td>Windows 10/11</td>
+<td>C ABI DLL builds tested for x64 and x86; Mojo use is through WSL. Rust server builds are provided by CI.</td>
+</tr>
+<tr>
+<td>Android</td>
+<td>C ABI libraries built for arm64-v8a, armeabi-v7a, x86_64, and x86; execution on a device or emulator is unverified.</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>Build approach is documented, but not verified on a Mac in the recorded environment.</td>
+</tr>
+<tr>
+<td>iOS</td>
+<td>Static-library integration is a design target; Xcode and real-device verification are unavailable.</td>
+</tr>
+<tr>
+<td>FreeBSD and other Unix systems</td>
+<td>C build is expected to be portable, but remains unverified.</td>
+</tr>
+<tr>
+<td>TV platforms</td>
+<td>Not verified.</td>
+</tr>
+</tbody>
+</table>
+<p>Native helper support does not mean that the complete FastAPI Python stack runs on Android or iOS. Python 2 is end-of-life; only the shared native helper layer has historical Python 2.7 checks. FastAPI, Pydantic, and Starlette require Python 3.</p>
+<h2>Mojo integration</h2>
+<p>RFastAPI includes several levels of Mojo integration:</p>
+<ul>
+<li>A Mojo extension module with a <code>RouteTable</code> for Python 3.</li>
+<li>A C ABI implementation for native helpers, with Mojo and C implementations.</li>
+<li><code>mojo_endpoint</code> for exposing selected Mojo functions through a FastAPI application.</li>
+<li>Experimental Mojo-owned HTTP server stages, retained as reference implementations; the Rust server is the primary server for distribution and new features.</li>
+<li>An optional <code>rmojo</code> runtime in the Rust server for routes described by an IR document.</li>
+</ul>
+<p>See the scripts and examples in <code>mojo/</code>, <code>examples/</code>, <code>tests/mojo/</code>, and <code>tests/ir/</code> for the supported paths and their verification.</p>
+<h2>API and transport policy</h2>
+<p>The project policy is to avoid designing or implementing REST APIs. For application APIs, prefer <strong>Connect</strong> with JSON for browser and command-line clients, and <strong>gRPC</strong> for service-to-service traffic or streaming requirements. GraphQL is reserved for read-only queries where clients need selected fields. HTTP endpoints required by external standards—such as OAuth callbacks, webhooks, health checks, static files, or telemetry—may remain ordinary HTTP interfaces.</p>
+<p>The project follows a versionless API policy: evolve the single API surface compatibly and deprecate fields before removal. Do not introduce versioned endpoints such as <code>/v1</code> or <code>/v2</code>.</p>
+<h2>Releases and downloads</h2>
+<p>Download available packages and binaries from:</p>
+<p><a href="https://github.com/aon-co-jp/RFastAPI/releases/latest">https://github.com/aon-co-jp/RFastAPI/releases/latest</a></p>
+<p>The Rust server is distributed as standalone CI-built binaries for the supported x64 and ARM64 Linux, Windows, and macOS targets. RFastAPI itself is distributed as Python wheels rather than a Windows installer. PyPI publication and real-device verification on Android, iOS, BSD, and TV platforms remain open items.</p>
+<h2>Project links</h2>
+<ul>
+<li>Design: <a href="RFastAPI-doc-3dc5dd454e080eb849ee.html"><code>DESIGN.md</code></a></li>
+<li>FastAPI documentation: <a href="https://fastapi.tiangolo.com/">https://fastapi.tiangolo.com/</a></li>
+<li>FastAPI source: <a href="https://github.com/fastapi/fastapi">https://github.com/fastapi/fastapi</a></li>
+<li>Releases: <a href="https://github.com/aon-co-jp/RFastAPI/releases">https://github.com/aon-co-jp/RFastAPI/releases</a></li>
+</ul>
+<h2>Compatibility check</h2>
+<p>Run <code>python -m pytest -q tests</code> in the configured Python environment. Compare validation errors as well as successful responses.</p>
+<p><a href="RFastAPI-doc-29ee6724c19056a786a7.html">PORTING.md</a> · <a href="RFastAPI-doc-7bccec245164b8770638.html">POLICY.md</a> · <a href="RFastAPI-doc-a54ff182c7e8acf56acf.html">AGENTS.md</a></p>
+<h2>Design proposal</h2>
+<p>Use one Python-compatible host for a validation module. Compare Python and Mojo callers at <code>rfastapi_path_matches</code>, including non-ASCII paths.</p>
+<p><a href="https://github.com/aon-co-jp/Reaxt/blob/main/HYBRID.md">Reaxt</a> · <a href="https://github.com/aon-co-jp/Rnpm">Rnpm</a> · <a href="https://github.com/aon-co-jp/RStd/blob/main/MEMORY.md">RStd</a></p>
+<h2>Open choice</h2>
+<p>A Python host reuses validation code. A native Rust host reduces language crossings but may require porting validators.</p>
+<p><strong>Trial proposal</strong> — Choose one host per listener after comparing error compatibility and p95 latency on identical requests.</p>
+<h2>VPS · aruaru-db</h2>
+<p>VPS の通常運用では aruaru-db だけを使います。MongoDB は接続確認用に設定済みで、通常は停止しています。二重書き込みは無効です。</p>
+<p>The VPS uses aruaru-db alone. MongoDB is configured for connection tests and stays stopped during normal operation. Dual writes are disabled.</p>
+<h2>Versionless API policy</h2>
+<p>Evolve each public API surface compatibly without adding versioned routes such as /v1. Add optional fields and operations, keep existing fields and behavior, and deprecate before removal. Remove a deprecated contract only after usage data confirms it is unused and a migration path is documented. Keep package release versions separate from wire-contract versions. Preserve existing versioned identifiers as compatibility aliases during staged migrations. Use trusted GraphQL operations through open-cosmo or generated ConnectRPC/gRPC where this repository participates in service communication. Do not introduce REST handlers or clients. See POLICY.md and PORTING.md.</p>
+<h2>Hybrid stack roles / Runtime placement</h2>
+<p>The target ecosystem is composable, with one owner for each server listener. Reaxt owns typed UI composition and per-page rendering policy. RPoem owns the Hyper + Tokio application server and can embed open-cosmo components. RPoRea composes RPoem with Reaxt. RFastAPI provides Python-facing FastAPI-style APIs with Rust-backed components and may integrate through a supported RPoem/Connect or FFI adapter. RFaRea is a separately buildable Hyper + Tokio and WASM layer with selected open-cosmo components embedded. These are integration targets, not a requirement to link every project into every binary.</p>
+<p>For a page, prefer prebuilt static HTML when content is public and stable. Use Hyper + Tokio for request-specific data, authorization and secrets. Use JavaScript modules for ordinary browser interaction. Select Rust WASM only for offline tasks or explicitly identified high-frequency interactions. Keep pointer movement, animation and other frame-sensitive work local; send committed state through trusted GraphQL operations or generated ConnectRPC/gRPC. Never send a network request for each animation frame. The 60 FPS goal corresponds to about 16.7 ms per frame and must be measured on representative devices; it is not a framework guarantee.</p>
+<p>RGraphQL provides Rust-side parsing and checks; open-cosmo owns federated schemas, trusted operations, schema governance and gateway routing. Parser checks alone do not establish schema validity or authorization. RHTML, RCSS, RJavaScript, RTypeScript, RJSON and RBootStrap may be used alongside standard counterparts when their compiler and adapter exist. Browser delivery still uses compatible HTML, CSS, JavaScript modules and WASM glue; arbitrary JavaScript is not assumed to compile to WASM. Prefer Signals for fine-grained state and retain existing Hooks APIs for compatibility. Rnpm ports are selective; audited JavaScript wrappers remain an option for browser-only packages. Tauri compatibility is an optional desktop-shell adapter target, not a server or browser dependency. Do not add REST APIs.</p>
+<h2>How RFastAPI connects Python, Mojo and RMojo</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What runs</th>
+<th>When to use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python → RFastAPI → Rust</td>
+<td>The Python package defines application behavior. The optional PyO3 extension accelerates routing and selected parsing operations.</td>
+<td>Keep Python libraries and inspect the active backend with <code>rfastapi.backend()</code>. A Python fallback is possible.</td>
+</tr>
+<tr>
+<td>Python → official Mojo</td>
+<td><code>mojo_endpoint</code> wraps a compiled callable with a Python signature so the framework can inspect the arguments.</td>
+<td>Move a measured compute bottleneck into a compiled extension. The wrapper holds the GIL during this call. Isolate long tasks in another worker.</td>
+</tr>
+<tr>
+<td>Rust server → RMojo</td>
+<td>With the <code>rmojo</code> feature, the server runs supported Mojo-style handlers from its intermediate representation in the Rust interpreter. Each worker prepares the program once.</td>
+<td>Use this route when the handler can run without CPython. Test the supported syntax and the execution budget separately from the official Mojo compiler.</td>
+</tr>
+</tbody>
+</table>
+<p>The server's <code>python</code> feature embeds Python through PyO3. The <code>rmojo</code> feature depends on the sibling RMojo checkout. The server manifest also expects open-cpu alongside RFastAPI. In the RMojo bridge, lists and dictionaries cross as JSON text. Memory accounting occurs after a call and cannot stop an allocation in progress.</p>
+<p>From a Python environment with RFastAPI installed, inspect the backend without starting a server.</p>
+<pre><code class="language-python">import rfastapi
+print(rfastapi.backend())
+</code></pre>
+<p>For byte-level work, Python can load RMojo-Memory via ctypes and official Mojo can use OwnedDLHandle. RMojo has its own built-in rmem module. Exchange bytes or values across separate stores. Handle numbers are valid only within the store that allocated them. A successful Python import does not verify either Mojo execution path.</p>
+<p><a href="https://github.com/aon-co-jp/RFastAPI/blob/main/python/rfastapi/mojo.py">python/rfastapi/mojo.py</a> · <a href="https://github.com/aon-co-jp/RFastAPI/blob/main/rust/rfastapi-server/Cargo.toml">rust/rfastapi-server/Cargo.toml</a> · <a href="https://github.com/aon-co-jp/RFastAPI/blob/main/rust/rfastapi-server/src/rmojobridge.rs">rust/rfastapi-server/src/rmojobridge.rs</a></p>
+</main></body></html>

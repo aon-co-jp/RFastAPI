@@ -1,0 +1,401 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RFastAPI · CLAUDE.md</title><style>
+:root{color-scheme:light dark;--ink:#172d43;--muted:#4b6176;--bg:#f6f9fc;--paper:#fff;--line:#d5e1eb;--link:#095ba7}
+@media(prefers-color-scheme:dark){:root{--ink:#eef5fc;--muted:#b4c7d8;--bg:#101822;--paper:#182535;--line:#344a61;--link:#8acaff}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:24px 16px 64px;color:var(--ink);background:var(--bg);font:17px/1.75 system-ui,sans-serif;overflow-wrap:anywhere}
+header,nav,.langs,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+a{color:var(--link);text-underline-offset:3px}
+summary{cursor:pointer;color:var(--link);font-weight:600}
+details{padding:10px 0}
+nav a,.langs a{padding:6px 12px;border:1px solid var(--line);border-radius:7px;background:var(--paper);text-decoration:none}
+nav a:hover,.langs a:hover{border-color:var(--link)}
+a[aria-current]{background:#125ca3;color:white}
+h1{font-size:clamp(1.5rem,4vw,2.1rem);line-height:1.35;margin:24px 0}
+section{margin-top:2rem;border-top:2px solid var(--link);padding-top:1rem}h2{font-size:1.4rem;margin:0 0 12px}article h3{margin:0}
+article{scroll-margin-top:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:18px 0;padding:clamp(14px,3vw,28px)}
+article:target{border-color:var(--link)}
+pre{direction:ltr;overflow:auto;padding:16px;border-radius:8px;background:#102339;color:#e6f4ff;font:14px/1.6 monospace;text-align:left}
+footer,.label{font-size:.9rem;color:var(--muted)}
+table{display:block;overflow:auto}td,th{padding:.4rem;border:1px solid var(--line)}body{overflow-wrap:anywhere}</style><body><nav><a href="RFastAPI-catalog.html#development">開発編 / Development</a><a href="https://github.com/aon-co-jp/RFastAPI/blob/main/CLAUDE.md">GitHub</a></nav><main dir="auto"><h1>rfastapi 開発メモ</h1>
+<ul>
+<li>
+<p>正本の設計は <code>DESIGN.md</code>。性能の主張は実測のみ(Milkhaの倍率は推定値)。</p>
+</li>
+<li>
+<p>新規の自前APIはREST全廃方針(Connect/gRPC)に従う。FastAPI互換の入口は互換目的のみ。</p>
+</li>
+<li>
+<p>次の一手: (1) Rust製ASGIサーバー/IR→OpenAPI全生成、(2) Mojo拡張(<code>PythonModuleBuilder</code>)の最小例、(3) スキーマ本体の比較、(4) Flareの版・ライセンス確認。</p>
+</li>
+<li>
+<p>2026-11-14: path_matchesはStarlette互換(差分ファジング不一致0)。性能の結論はREADME参照。次の一手: 一括照合(route_first_match)をPythonModuleBuilder拡張で提供(固定費141ns)、Mojo版の最適化、<code>collect_ir</code>のルート表からpack_templatesを自動生成してStarletteのRouterへ差し込む。</p>
+</li>
+<li>
+<p>2026-11-14: 拡張版RouteTable実装(先頭ヒット1.9倍〜外れ36倍)。次の一手: path_params(パラメータ値)の取り出し、先頭リテラルでの木(trie)化でN=200以上をさらに高速化、collect_irからStarlette Routerへ差し込み。</p>
+</li>
+<li>
+<p>2026-11-14: RouteTable.match(path_params)実装済み(Starlette比1.1〜2.1倍、不一致0)。trieは見送り(理由はREADME)。次の一手: collect_irのルート表からRouteTableを作りStarletteのRouter照合へ差し込む(スコープ更新・405/redirect_slashesの扱い)。</p>
+</li>
+<li>
+<p>2026-11-14: trie化(3000ルートで外れ約200ns)・accelerate(Starlette/FastAPIのRouterへ差し込み、等価性テスト不一致0)を実装。同日、C版コンパイル済みルート表(Mojoが無い環境用フォールバック、Linux/Windowsで差分・等価性とも不一致0)・WebSocket等価性テスト・FastAPI速度測定(1000ルート末尾3.5倍、404は加速せず)を完了。その後CIで、Mojo拡張をmacOS Apple siliconでも検証、C拡張のiOSシミュレーター・Androidエミュレーターでのセルフテスト合格、3.14ホイール作成まで完了(v0.1.1)。未了: ネイティブWindowsのMojo拡張(公式未対応)、iOS/Androidの実機とStarlette・FastAPIでの等価性、PyPI公開(要アカウント)。</p>
+</li>
+</ul>
+<h2>API 方針: REST 全廃・gRPC / Connect へ (2026-11-04)</h2>
+<h3>日本語</h3>
+<ul>
+<li><strong>REST は全廃する。新しい API は REST で作らない。</strong> ブラウザや <code>curl</code> から呼ぶ API は <strong>Connect の単純呼び出し</strong>(<code>POST /&lt;パッケージ&gt;.&lt;Service&gt;/&lt;Method&gt;</code>、<code>content-type: application/json</code>、本文は JSON)、サービス間は <strong>gRPC / gRPC-web</strong>(RPoem の管理API <code>open_runo.admin.v1.Admin</code> と同じ流儀)。ストリーミングは、必要になってから。</li>
+<li><strong>既存の REST は、触るときに順に移す。</strong> 移したら旧 REST の経路は消す。移行が終わるまで残るが、<strong>新規には追加しない</strong>。</li>
+<li><strong>JSON は RS-JSON に統一</strong>する(読み込みは <code>from_str_secure</code> / <code>parse_secure</code> でサイズ・深さ・重複キーの上限つき、書き出しは <code>rust_json::fast</code>)。ブラウザの WASM に <code>prost</code> は入れない(サイズが増えるため)。</li>
+<li><strong>例外(自分たちの API ではなく、相手の規格が決めているもの)</strong>: ACME、OAuth/OIDC のコールバック、第三者(GitHub など)からの Webhook、ヘルスチェック、静的ファイル配信、OTLP など。これらは規格どおりの HTTP を受ける。</li>
+<li>参考実装: <code>RPoem</code>(<code>open_runo.admin.v1.Admin</code>)、<code>open-easy-web</code>(<code>server/src/connect.rs</code>、<code>proto/open_easy_web/admin/v1/admin.proto</code>)。</li>
+<li>※ このリポジトリのコードが既に方針どおりかどうかは、各リポジトリの現状による。この節は方針の記録であり、コードの変更を意味しない。</li>
+</ul>
+<h3>English</h3>
+<ul>
+<li><strong>REST is being abolished. New APIs are not built as REST.</strong> APIs called from browsers or <code>curl</code> use <strong>Connect unary calls</strong> (<code>POST /&lt;package&gt;.&lt;Service&gt;/&lt;Method&gt;</code>, <code>content-type: application/json</code>, JSON body); service-to-service calls use <strong>gRPC / gRPC-web</strong> (the same style as RPoem's admin API <code>open_runo.admin.v1.Admin</code>). Streaming only when it is actually needed.</li>
+<li><strong>Existing REST endpoints are migrated one by one, when they are touched.</strong> The old REST route is removed once migrated. Until migration is finished they remain, but <strong>no new ones are added</strong>.</li>
+<li><strong>JSON is unified on RS-JSON</strong>: reading with <code>from_str_secure</code> / <code>parse_secure</code> (size, depth and duplicate-key limits), writing with <code>rust_json::fast</code>. <code>prost</code> is not put into browser WASM (it would grow the binary).</li>
+<li><strong>Exceptions (shapes dictated by someone else's standard, not our own API)</strong>: ACME, OAuth/OIDC callbacks, webhooks from third parties (e.g. GitHub), health checks, static file serving, OTLP, and so on. These accept plain HTTP as the standard requires.</li>
+<li>Reference implementations: <code>RPoem</code> (<code>open_runo.admin.v1.Admin</code>) and <code>open-easy-web</code> (<code>server/src/connect.rs</code>, <code>proto/open_easy_web/admin/v1/admin.proto</code>).</li>
+<li>Note: whether the code in a given repository already follows this policy depends on that repository. This section records the policy; it does not mean the code has been changed.</li>
+</ul>
+<h3>Deutsch (KI-Übersetzung, redaktionell überarbeitet; noch nicht von Muttersprachlern geprüft)</h3>
+<ul>
+<li><strong>REST wird vollständig abgeschafft; neue APIs entstehen nicht mehr als REST.</strong> APIs, die aus dem Browser oder per <code>curl</code> aufgerufen werden, verwenden <strong>unäre Connect-Aufrufe</strong> (<code>POST /&lt;Paket&gt;.&lt;Service&gt;/&lt;Methode&gt;</code>, <code>content-type: application/json</code>, JSON-Body). Zwischen Diensten kommen <strong>gRPC bzw. gRPC-web</strong> zum Einsatz, im selben Stil wie die Admin-API von RPoem (<code>open_runo.admin.v1.Admin</code>). Streaming wird erst ergänzt, wenn es tatsächlich gebraucht wird.</li>
+<li><strong>Bestehende REST-Endpunkte werden schrittweise umgestellt, und zwar immer dann, wenn man ohnehin an ihnen arbeitet.</strong> Sobald ein Endpunkt umgestellt ist, wird die alte REST-Route entfernt. Bis zum Abschluss der Migration bleiben die übrigen bestehen, es werden aber <strong>keine neuen mehr hinzugefügt</strong>.</li>
+<li><strong>JSON wird einheitlich über RS-JSON verarbeitet</strong>: Gelesen wird mit <code>from_str_secure</code> bzw. <code>parse_secure</code> (mit Obergrenzen für Größe, Verschachtelungstiefe und doppelte Schlüssel), geschrieben mit <code>rust_json::fast</code>. <code>prost</code> wird nicht in das Browser-WASM aufgenommen, da es die Datei vergrößern würde.</li>
+<li><strong>Ausnahmen (Schnittstellen, deren Form ein fremder Standard vorgibt und die nicht zu unserer eigenen API gehören)</strong>: ACME, OAuth/OIDC-Callbacks, Webhooks von Drittanbietern (z. B. GitHub), Health-Checks, die Auslieferung statischer Dateien, OTLP und Ähnliches. Diese nehmen, wie vom jeweiligen Standard verlangt, gewöhnliches HTTP entgegen.</li>
+<li>Referenzimplementierungen: <code>RPoem</code> (<code>open_runo.admin.v1.Admin</code>) und <code>open-easy-web</code> (<code>server/src/connect.rs</code>, <code>proto/open_easy_web/admin/v1/admin.proto</code>).</li>
+<li>Hinweis: Ob der Code eines einzelnen Repositorys diese Richtlinie bereits erfüllt, hängt vom jeweiligen Repository ab. Dieser Abschnitt dokumentiert lediglich die Richtlinie; er besagt nicht, dass der Code schon angepasst wurde.</li>
+</ul>
+<h3>Русский (перевод выполнен с помощью ИИ и отредактирован; носителями языка пока не проверен)</h3>
+<ul>
+<li><strong>От REST мы полностью отказываемся; новые API больше не создаются в стиле REST.</strong> API, к которым обращаются из браузера или через <code>curl</code>, используют <strong>унарные вызовы Connect</strong> (<code>POST /&lt;пакет&gt;.&lt;Service&gt;/&lt;Method&gt;</code>, <code>content-type: application/json</code>, тело запроса — JSON). Для взаимодействия между сервисами применяются <strong>gRPC и gRPC-web</strong> — в том же стиле, что и административный API RPoem (<code>open_runo.admin.v1.Admin</code>). Потоковая передача данных добавляется лишь тогда, когда в ней действительно возникает необходимость.</li>
+<li><strong>Существующие REST-эндпоинты переводятся поэтапно — по мере того, как с ними приходится работать.</strong> После перевода старый REST-маршрут удаляется. Пока миграция не завершена, оставшиеся эндпоинты сохраняются, но <strong>новые не добавляются</strong>.</li>
+<li><strong>Работа с JSON унифицирована на основе RS-JSON</strong>: чтение — через <code>from_str_secure</code> или <code>parse_secure</code> (с ограничениями на размер, глубину вложенности и повторяющиеся ключи), запись — через <code>rust_json::fast</code>. <code>prost</code> в браузерный WASM не включается, поскольку это увеличило бы размер файла.</li>
+<li><strong>Исключения (интерфейсы, форму которых определяет чужой стандарт, а не наш собственный API)</strong>: ACME, обратные вызовы OAuth/OIDC, вебхуки сторонних сервисов (например, GitHub), проверки работоспособности, раздача статических файлов, OTLP и тому подобное. Такие интерфейсы принимают обычный HTTP, как того требует соответствующий стандарт.</li>
+<li>Эталонные реализации: <code>RPoem</code> (<code>open_runo.admin.v1.Admin</code>) и <code>open-easy-web</code> (<code>server/src/connect.rs</code>, <code>proto/open_easy_web/admin/v1/admin.proto</code>).</li>
+<li>Примечание: соответствует ли код конкретного репозитория этой политике, зависит от самого репозитория. Данный раздел лишь фиксирует политику и не означает, что код уже изменён.</li>
+</ul>
+<h2>API 方針の補足: 用語の整理と使い分け (2026-11-04)</h2>
+<h3>日本語</h3>
+<p><strong>1つに統一するものではなく、別の層の話です。</strong> 「REST の代わり」になるのは Connect・gRPC・GraphQL だけで、WASM は画面を作る技術です。</p>
+<table>
+<thead>
+<tr>
+<th>用語</th>
+<th>何か</th>
+<th>REST の代わりか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>REST</td>
+<td>URL と HTTP メソッドで操作を表す API の作り方</td>
+<td>全廃する側</td>
+</tr>
+<tr>
+<td><strong>Connect</strong></td>
+<td><code>POST /サービス名/メソッド名</code> に JSON を送る形式。<code>curl</code> でもブラウザの <code>fetch</code> でも呼べる</td>
+<td>はい(<strong>採用</strong>)</td>
+</tr>
+<tr>
+<td><strong>gRPC</strong></td>
+<td>同じ「サービス/メソッド」の考え方を、バイナリ(protobuf)と HTTP/2 で行う形式。速く、ストリーミングも得意</td>
+<td>はい(<strong>サービス同士に採用</strong>)</td>
+</tr>
+<tr>
+<td>gRPC-web</td>
+<td>gRPC のブラウザ向けの変形版</td>
+<td>はい(必要なら)</td>
+</tr>
+<tr>
+<td>GraphQL</td>
+<td>欲しい項目を問い合わせる形式</td>
+<td>一部だけ(<strong>問い合わせ(読み取り)専用</strong>)</td>
+</tr>
+<tr>
+<td>WASM</td>
+<td>Rust をブラウザの中で動かす仕組み</td>
+<td>いいえ(画面を作る技術)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>ブラウザの画面や <code>curl</code> から呼ぶ API は Connect</strong>(POST、JSON を RS-JSON で読み書き)。ブラウザの WASM は素の gRPC を話せず、Connect なら <code>fetch</code> のままで、<code>prost</code> を足さずに済む(画面のサイズも増えない)。</li>
+<li><strong>サービス同士の通信(サーバー間、重い処理、ストリーミング)は gRPC。</strong> 多くは Connect で足りるので、ストリーミングが必要になった所だけ gRPC に上げる。</li>
+<li><strong>GraphQL は、まとめて問い合わせたいときの読み取り専用。</strong> 書き込み(操作)には使わない。</li>
+<li><strong>WASM は画面を作る技術として、そのまま使う。</strong> 画面から呼ぶ API が Connect になっただけ。</li>
+<li>外部の規格が形を決めるもの(ACME、OAuth のコールバック、第三者の Webhook、ヘルスチェック、静的ファイル、OTLP)は、規格どおりの HTTP のまま。</li>
+<li><strong>迷ったら Connect。</strong></li>
+</ul>
+<h3>English</h3>
+<p><strong>These are not alternatives to unify; they sit at different layers.</strong> Only Connect, gRPC and GraphQL can replace REST; WASM is a way to build the UI.</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>What it is</th>
+<th>Replaces REST?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>REST</td>
+<td>API style that expresses operations through URLs and HTTP methods</td>
+<td>The thing being abolished</td>
+</tr>
+<tr>
+<td><strong>Connect</strong></td>
+<td><code>POST /Service/Method</code> with a JSON body; callable from <code>curl</code> and from a browser <code>fetch</code></td>
+<td>Yes (<strong>adopted</strong>)</td>
+</tr>
+<tr>
+<td><strong>gRPC</strong></td>
+<td>The same service/method idea over binary (protobuf) and HTTP/2; fast, good at streaming</td>
+<td>Yes (<strong>for service-to-service</strong>)</td>
+</tr>
+<tr>
+<td>gRPC-web</td>
+<td>A browser-friendly variant of gRPC</td>
+<td>Yes (if needed)</td>
+</tr>
+<tr>
+<td>GraphQL</td>
+<td>A query language: ask for exactly the fields you want</td>
+<td>Partly (<strong>read-only queries</strong>)</td>
+</tr>
+<tr>
+<td>WASM</td>
+<td>Runs Rust inside the browser</td>
+<td>No (a UI technology)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>APIs called from browser screens or <code>curl</code> use Connect</strong> (POST, JSON read and written with RS-JSON). Browser WASM cannot speak plain gRPC; with Connect it stays a <code>fetch</code>, and <code>prost</code> is not needed (the binary does not grow).</li>
+<li><strong>Service-to-service calls (server to server, heavy work, streaming) use gRPC.</strong> Connect is enough in most places; move a call to gRPC only where streaming is actually needed.</li>
+<li><strong>GraphQL is read-only</strong>, for queries that gather several pieces of data. It is not used for writes (operations).</li>
+<li><strong>WASM stays as the way to build the UI.</strong> The API it calls simply became Connect.</li>
+<li>Interfaces whose shape an outside standard dictates (ACME, OAuth callbacks, third-party webhooks, health checks, static files, OTLP) stay plain HTTP.</li>
+<li><strong>When in doubt, use Connect.</strong></li>
+</ul>
+<h3>Deutsch (KI-Übersetzung, sprachlich überarbeitet; noch nicht von Muttersprachlern geprüft)</h3>
+<p><strong>Es geht nicht darum, eine einzige Technik auszuwählen – die Begriffe liegen auf unterschiedlichen Ebenen.</strong> Als Ersatz für REST kommen nur Connect, gRPC und GraphQL in Frage; WASM dagegen ist eine Technik, mit der die Benutzeroberfläche gebaut wird.</p>
+<table>
+<thead>
+<tr>
+<th>Begriff</th>
+<th>Was ist das?</th>
+<th>Ersatz für REST?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>REST</td>
+<td>Ein API-Stil, bei dem Operationen über URLs und HTTP-Methoden ausgedrückt werden</td>
+<td>wird abgeschafft</td>
+</tr>
+<tr>
+<td><strong>Connect</strong></td>
+<td><code>POST /Dienst/Methode</code> mit JSON im Body; aufrufbar mit <code>curl</code> ebenso wie mit <code>fetch</code> im Browser</td>
+<td>ja (<strong>gewählt</strong>)</td>
+</tr>
+<tr>
+<td><strong>gRPC</strong></td>
+<td>Dasselbe Prinzip aus Dienst und Methode, aber über binäres protobuf und HTTP/2; schnell und gut für Streaming geeignet</td>
+<td>ja (<strong>zwischen Diensten</strong>)</td>
+</tr>
+<tr>
+<td>gRPC-web</td>
+<td>Eine für den Browser angepasste Variante von gRPC</td>
+<td>ja (bei Bedarf)</td>
+</tr>
+<tr>
+<td>GraphQL</td>
+<td>Abfragesprache, mit der man genau die benötigten Felder anfordert</td>
+<td>teilweise (<strong>nur für lesende Abfragen</strong>)</td>
+</tr>
+<tr>
+<td>WASM</td>
+<td>Führt Rust-Code direkt im Browser aus</td>
+<td>nein (Technik für die Oberfläche)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>APIs, die von Browseroberflächen oder per <code>curl</code> aufgerufen werden, verwenden Connect</strong> (POST; JSON wird mit RS-JSON gelesen und geschrieben). WASM im Browser kann kein reines gRPC sprechen. Mit Connect bleibt es bei einem gewöhnlichen <code>fetch</code>, und <code>prost</code> ist nicht nötig – die WASM-Datei wird dadurch nicht größer.</li>
+<li><strong>Für die Kommunikation zwischen Diensten (Server zu Server, rechenintensive Aufgaben, Streaming) wird gRPC eingesetzt.</strong> In den meisten Fällen reicht Connect aus; auf gRPC wird nur dort umgestellt, wo Streaming tatsächlich gebraucht wird.</li>
+<li><strong>GraphQL dient ausschließlich lesenden Abfragen</strong>, wenn mehrere Informationen gebündelt abgefragt werden sollen. Für Schreibzugriffe (Operationen) wird es nicht verwendet.</li>
+<li><strong>WASM bleibt die Technik für die Oberfläche.</strong> Geändert hat sich lediglich, dass die aufgerufene API nun auf Connect beruht.</li>
+<li>Schnittstellen, deren Form durch einen externen Standard festgelegt ist (ACME, OAuth-Callbacks, Webhooks von Drittanbietern, Health-Checks, statische Dateien, OTLP), bleiben gewöhnliches HTTP.</li>
+<li><strong>Im Zweifel: Connect.</strong></li>
+</ul>
+<h3>Русский (перевод выполнен с помощью ИИ и литературно отредактирован; носителями языка пока не проверен)</h3>
+<p><strong>Это не варианты, из которых нужно выбрать один, а технологии разных уровней.</strong> Заменить REST могут только Connect, gRPC и GraphQL; WASM же — это способ создания пользовательского интерфейса.</p>
+<table>
+<thead>
+<tr>
+<th>Термин</th>
+<th>Что это</th>
+<th>Заменяет REST?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>REST</td>
+<td>Стиль построения API, при котором операции выражаются через URL и HTTP-методы</td>
+<td>отменяется</td>
+</tr>
+<tr>
+<td><strong>Connect</strong></td>
+<td><code>POST /Сервис/Метод</code> с телом в формате JSON; вызывается как из <code>curl</code>, так и из браузерного <code>fetch</code></td>
+<td>да (<strong>выбран</strong>)</td>
+</tr>
+<tr>
+<td><strong>gRPC</strong></td>
+<td>Тот же принцип «сервис — метод», но поверх двоичного формата protobuf и HTTP/2; работает быстро и хорошо подходит для потоковой передачи</td>
+<td>да (<strong>для связи между сервисами</strong>)</td>
+</tr>
+<tr>
+<td>gRPC-web</td>
+<td>Адаптированный для браузера вариант gRPC</td>
+<td>да (при необходимости)</td>
+</tr>
+<tr>
+<td>GraphQL</td>
+<td>Язык запросов: клиент запрашивает ровно те поля, которые ему нужны</td>
+<td>частично (<strong>только запросы на чтение</strong>)</td>
+</tr>
+<tr>
+<td>WASM</td>
+<td>Позволяет выполнять код на Rust прямо в браузере</td>
+<td>нет (технология для интерфейса)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>API, которые вызываются из браузерных интерфейсов или через <code>curl</code>, строятся на Connect</strong> (POST; JSON читается и записывается через RS-JSON). Браузерный WASM не умеет работать с «чистым» gRPC. С Connect достаточно обычного <code>fetch</code>, а <code>prost</code> не требуется — размер WASM-файла не увеличивается.</li>
+<li><strong>Для обмена между сервисами (сервер — сервер, ресурсоёмкие задачи, потоковая передача) применяется gRPC.</strong> В большинстве случаев достаточно Connect; на gRPC переходят только там, где потоковая передача действительно необходима.</li>
+<li><strong>GraphQL используется только для чтения</strong>, когда нужно получить сразу несколько связанных данных. Для записи (операций) он не применяется.</li>
+<li><strong>WASM по-прежнему остаётся технологией для интерфейса.</strong> Изменилось лишь то, что вызываемый им API теперь построен на Connect.</li>
+<li>Интерфейсы, форма которых задана внешним стандартом (ACME, обратные вызовы OAuth, вебхуки сторонних сервисов, проверки работоспособности, статические файлы, OTLP), остаются обычным HTTP.</li>
+<li><strong>Если есть сомнения — выбирайте Connect.</strong></li>
+</ul>
+<h2>補足: ストリーミングの対応状況 (2026-11-07)</h2>
+<h3>日本語</h3>
+<ul>
+<li><strong>server-streaming は対応済み</strong>(<code>RPoem</code> の <code>open-runo-connect-*</code>、RPoem main <code>1570371</code>・<code>34cb595</code>)。Connect は <code>application/connect+json</code> のエンベロープ、gRPC / gRPC-web でも受ける。途中エラーは終端フレームで返し、件数・時間の上限、切断時の資源解放、実 TCP での <code>WatchEvents</code> 試験を通過。<strong>VPS には未反映</strong>。</li>
+<li><strong>使いどころ</strong>: 変更の監視、進捗の逐次通知、長い生成の逐次返却など、サーバーから複数回返したい所。1回で済む呼び出しは従来どおり Connect の単純呼び出し。client-streaming / 双方向は、必要になってから。</li>
+<li>独語・露語は未追記(日英のみ)。</li>
+</ul>
+<h3>English</h3>
+<ul>
+<li><strong>Server-streaming is supported</strong> (<code>open-runo-connect-*</code> in RPoem, main <code>1570371</code> / <code>34cb595</code>): <code>application/connect+json</code> envelopes, also via gRPC / gRPC-web; mid-stream errors end with a terminal frame; item/time limits, resource release on disconnect, and a real-TCP <code>WatchEvents</code> test pass. <strong>Not yet deployed to the VPS.</strong></li>
+<li><strong>When to use</strong>: watching changes, progress updates, incremental results. One-shot calls stay plain Connect unary. Client-streaming / bidirectional only when needed.</li>
+<li>German and Russian not yet added.</li>
+</ul>
+<h2>補足: ストリーミングの対応状況 (2026-11-07)</h2>
+<h3>日本語</h3>
+<ul>
+<li><strong>server-streaming は対応済み</strong>(<code>RPoem</code> の <code>open-runo-connect-*</code>、RPoem main <code>1570371</code>・<code>34cb595</code>)。Connect は <code>application/connect+json</code> のエンベロープ、gRPC / gRPC-web でも受ける。途中エラーは終端フレームで返し、件数・時間の上限、切断時の資源解放、実 TCP での <code>WatchEvents</code> 試験を通過。<strong>VPS には未反映</strong>。</li>
+<li><strong>使いどころ</strong>: 変更の監視、進捗の逐次通知、長い生成の逐次返却など、サーバーから複数回返したい所。1回で済む呼び出しは従来どおり Connect の単純呼び出し。client-streaming / 双方向は、必要になってから。</li>
+<li>独語・露語は未追記(日英のみ)。</li>
+</ul>
+<h3>English</h3>
+<ul>
+<li><strong>Server-streaming is supported</strong> (<code>open-runo-connect-*</code> in RPoem, main <code>1570371</code> / <code>34cb595</code>): <code>application/connect+json</code> envelopes, also via gRPC / gRPC-web; mid-stream errors end with a terminal frame; item/time limits, resource release on disconnect, and a real-TCP <code>WatchEvents</code> test pass. <strong>Not yet deployed to the VPS.</strong></li>
+<li><strong>When to use</strong>: watching changes, progress updates, incremental results. One-shot calls stay plain Connect unary. Client-streaming / bidirectional only when needed.</li>
+<li>German and Russian not yet added.</li>
+</ul>
+<h2>Windows インストーラー方針 / Windows installer policy</h2>
+<p><strong>日本語</strong>: インストーラーを持つ製品の Windows 版は、すべて <code>.exe</code>(Inno Setup/NSIS、必要なら PyInstaller 同梱)で配布する。PowerShell スクリプトは開発用に残すだけで、利用者向けの入口にしない。RMojo は <code>RMojo-Setup-x64/arm64.exe</code> を配布済み、2FastAPI は v0.3.1 から <code>2FastAPI-Setup-x64/arm64.exe</code>。RFastAPI は pip の wheel 配布でインストーラーを持たない(Windows でも <code>pip install rfastapi</code>)。
+<strong>English</strong>: Every product that has an installer ships its Windows build as an <code>.exe</code> (Inno Setup/NSIS, with PyInstaller bundling where needed); PowerShell scripts stay for development only. RMojo ships <code>RMojo-Setup-x64/arm64.exe</code>; 2FastAPI ships <code>2FastAPI-Setup-x64/arm64.exe</code> since v0.3.1. RFastAPI has no installer (wheel only: <code>pip install rfastapi</code>, also on Windows).</p>
+<h2>2026-11-16 配布の仕上げ / Distribution finish</h2>
+<p><strong>日本語</strong>: Windows 32bit wheel は配布済みと確認(古い「未了」を訂正)。Rust サーバー(<code>rust/rfastapi-server</code>)の単体バイナリを Linux/Windows/macOS の x64・ARM64 で CI ビルドし、起動して応答を確かめてから Release へ添付する(<code>.github/workflows/wheels.yml</code> の <code>server</code> ジョブ、v0.2.2〜)。<strong>追記(2026-11-16)</strong>: Rust サーバーが GET/HEAD/POST/PUT/PATCH/DELETE と JSON 本文に対応(<code>Route.method</code>/<code>Route.body</code>、<code>Args::json()</code>)。本文なしは422 <code>missing</code>、不正JSONは422 <code>json_invalid</code>、パスは合うがメソッド違いは405+<code>Allow</code>、本文1MB超は413、OpenAPI にメソッド別・<code>requestBody</code> を出力。CIのスモークにPOST/405/422を追加。 <strong>決定(2026-11-16)</strong>: 純Mojo版サーバー(ステージB/C)は廃止しない。通常の配布・機能追加はRust版(<code>rust/rfastapi-server</code>)を正とし、純Mojo版は「正しいMojoとして動くか」の確認テストが必要になったときに使う基準実装として残す(Mojo用CIも維持)。 <strong>未了</strong>: PyPI 公開(所有者のアカウントが必要)、Android/iOS/BSD/TV の実機。
+<strong>English</strong>: Win32 wheels are confirmed shipped (the stale &quot;not yet&quot; was corrected). The standalone Rust server (<code>rust/rfastapi-server</code>) is CI-built for Linux/Windows/macOS on x64 and ARM64, smoke-tested (it starts and answers) and attached to the Release (<code>server</code> job in <code>.github/workflows/wheels.yml</code>, from v0.2.2). <strong>Update (2026-11-16)</strong>: the Rust server now handles GET/HEAD/POST/PUT/PATCH/DELETE and JSON bodies (<code>Route.method</code>/<code>Route.body</code>, <code>Args::json()</code>). A missing body gives 422 <code>missing</code>, invalid JSON 422 <code>json_invalid</code>, a path match with the wrong method 405 + <code>Allow</code>, bodies over 1 MB 413; OpenAPI lists per-method operations and <code>requestBody</code>. The CI smoke test now covers POST/405/422. <strong>Decision (2026-11-16)</strong>: the pure-Mojo server (stages B/C) is NOT retired. The Rust server (<code>rust/rfastapi-server</code>) is the primary one for distribution and new features; the pure-Mojo server stays as the reference implementation to use whenever a check as genuine Mojo is needed (the Mojo CI is kept). <strong>Open</strong>: PyPI publication (needs the owner's account), real Android/iOS/BSD/TV devices.</p>
+<h2>2026-11-23 追記: 手元でのテストの動かし方(日本語)</h2>
+<ul>
+<li>Rust コアは <code>cd rust/rfastapi-core &amp;&amp; cargo build --release</code> で作ります(DLL は <code>target/release/deps/rfastapi_core.dll</code>)。環境変数 <code>RFASTAPI_RS_LIB</code> にそのパスを、<code>PYTHONPATH</code> に <code>python</code> フォルダーを指定します。</li>
+<li><strong>落とし穴</strong>: この PC の既定の <code>python</code> は32ビット版で、64ビットの DLL を読めません(<code>WinError 193</code>)。64ビット版(<code>C:\Users\noruk\AppData\Local\Python\pythoncore-3.14-64\python.exe</code>)を使い、<code>pytest</code>・<code>pydantic</code>・<code>httpx</code>・<code>starlette</code>・<code>fastapi</code> を入れてください。</li>
+<li>結果: <code>tests/test_rust_core.py</code>(スクリプト形式、整数5158件・クエリ15030件で差0)、<code>tests/compat</code> と <code>tests/test_autoupdate.py</code> の8件が成功しました。<code>tests/accel</code> と Mojo 系は未実施です。</li>
+</ul>
+<h2>2026-11-23 追記: RMojo ハンドラ橋渡し(段階1〜2) / RMojo handler bridge</h2>
+<p><strong>日本語</strong>: <code>rust/rfastapi-server</code> に機能 <code>rmojo</code>(<code>src/rmojobridge.rs</code>)を追加。<code>rmojo_handler(source, func, params, returns, max_steps)</code> が、Mojo風ソースの関数を RMojo(<code>F:\RMojo</code>、<code>call_limited</code>)で実行する。専用ワーカースレッド(大きなスタック、コンパイルは1回)、ループ上限超過は504、ハンドラのエラーは400、ワーカー不在は503。<code>tests/rmojo_bridge.rs</code> で <code>/fib/20</code>=6765・文字列・無限ループ504・不正パス422・504後の復帰を確認。既定機能の試験10件も成功。<strong>未了</strong>: 複数ワーカー(今は直列)、IRの <code>runtime:&quot;rmojo&quot;</code> 指定、リスト/辞書の値、時間・メモリ上限、Pythonの <code>mojo_endpoint</code> 経由、実HTTP越しの負荷測定。
+<strong>English</strong>: Added the <code>rmojo</code> feature to <code>rust/rfastapi-server</code> (<code>src/rmojobridge.rs</code>): <code>rmojo_handler(...)</code> runs a function of Mojo-style source in RMojo (<code>call_limited</code>) on one dedicated big-stack worker (compiled once). Step-limit overrun gives 504, handler errors 400, missing worker 503. <code>tests/rmojo_bridge.rs</code> verifies <code>/fib/20</code>=6765, strings, infinite loop 504, bad path 422 and recovery after a 504; the 10 default-feature tests still pass. <strong>Open</strong>: multiple workers (serial today), <code>runtime:&quot;rmojo&quot;</code> in the IR, list/dict values, time/memory limits, the Python <code>mojo_endpoint</code> path, and real-HTTP load measurements.</p>
+<h2>2026-11-25 現況・未了 / Status and open items</h2>
+<h3>日本語</h3>
+<p>現状: FastAPI 互換で、中身に Rust のコアを持つ Python 用の枠組み。最近は CI が姉妹の RMojo を取得するようにして互換試験(compat)を通し、RMojo のメモリ上限を文書に追記した。この PC では Rust コアが未ビルドのため、確認は純 Python の範囲にとどまる。残り: Mac・iPhone の実機での確認(ここには実機がありません)。翻訳: AI 翻訳(ja/en 以外)、ネイティブの確認はまだです。</p>
+<h3>English</h3>
+<p>Status: a FastAPI-compatible Python framework with a Rust core. Recently CI was made to fetch the sibling RMojo so the compat tests pass, and the RMojo memory limit was documented. On this PC the Rust core is not built, so local checks cover only the pure-Python part. Open: checks on a real Mac and iPhone (no such devices here). Translations: AI-translated (other than ja/en), not yet checked by native speakers.</p>
+<p>&lt;!-- directive-20261125-1130 --&gt;</p>
+<h2>2026-11-25 指示(11:30 まで確認不要) / Directive (no confirmation until 11:30)</h2>
+<p><strong>日本語</strong>: 2026-11-25 11:30 まで、未了は確認なしで完成まで自動で進める。需要が少ない・必要性が低いと判断される、あるいは1から大規模に作り直す必要があっても、別の方式で済ませず、正面から作り直す。同時に開発する対象: COBOL_to・Java_to・RFastAPI・2RFastAPI(他の言語・フレームワークから RFastAPI 互換へ。Node.js・TypeScript は例外的に選べ、選ばない選択も可能)・RMojo・RPoRea(RPoem と Reaxt の統合)・2RPoRea(他の言語・フレームワークから RPoRea へ)・Reaxt(React+Next.js+Nuxt.js+Nest.js の統合)。1つ変えたら他を確認し、README・CLAUDE・PORTING・POLICY を日英で同じ日に更新する。
+<strong>English</strong>: Until 2026-11-25 11:30, carry unfinished work through to completion automatically without asking. Even if demand looks low or a large from-scratch rewrite is needed, do not substitute another approach; do the real work. Developed together: COBOL_to, Java_to, RFastAPI, 2RFastAPI (converts other languages and frameworks to RFastAPI-compatible code; Node.js and TypeScript are an optional exception and choosing neither is allowed), RMojo, RPoRea (RPoem and Reaxt integrated), 2RPoRea (converts other languages and frameworks to RPoRea) and Reaxt (React + Next.js + Nuxt.js + Nest.js integrated). When one changes, check the others and update README, CLAUDE, PORTING and POLICY in Japanese and English the same day.</p>
+<p>&lt;!-- directive-20261125-mojo --&gt;</p>
+<h2>2026-11-25 追記: RFastAPI は Mojo から使えること / Addendum: RFastAPI must be usable from Mojo</h2>
+<p><strong>日本語</strong>: RFastAPI は <strong>Mojo から使用できる仕様</strong>を保つ(Python 構文・Rust 実装・Mojo 対応、Windows では RMojo の <code>compat/wsl-bridge</code> 経由で WSL 上の Mojo を使う)。2RFastAPI の変換結果も Mojo から使えること。現状: <code>mojo/</code> は参照実装で、段階B・Cのサーバーは実験的。Mojo からの呼び出しの実機確認は、確認済みの範囲だけを「確認済み」と書く。11:30 まで確認なしで自動で進める。
+<strong>English</strong>: RFastAPI keeps the <strong>specification of being usable from Mojo</strong> (Python syntax, Rust core, Mojo support; on Windows the real Mojo in WSL is driven through RMojo's <code>compat/wsl-bridge</code>). Output of 2RFastAPI must be usable from Mojo too. Current state: <code>mojo/</code> is a reference implementation and its stage B/C servers are experimental. Only what was actually run is called &quot;verified&quot;. Continue automatically without asking until 11:30.</p>
+<h2>2026-11-25 追記: 段階2 rmojo-py と mojo_endpoint(runtime) / Stage 2: rmojo-py and mojo_endpoint(runtime)</h2>
+<p><strong>日本語</strong>: <code>rust/rmojo-py</code>(PyO3、abi3、拡張名 <code>rmojo_py</code>)を追加。Mojo風(Python構文)ソースを RMojo で実行する <code>Handler(source, max_steps, max_ms)</code> と <code>call(name, *args)</code>(None/bool/int/float/str)。専用の大スタックワーカーでコンパイルは1回、<strong>呼び出し中は GIL を手放す</strong>(300ms の無限ループ中も別 Python スレッドが約28回動いたのを確認)。上限超過は <code>TimeoutError</code>、その他は <code>ValueError</code>、上限後もワーカーは復帰。<code>mojo_endpoint(..., runtime=None|&quot;mojo&quot;|&quot;rmojo&quot;|&quot;auto&quot;, source=, func=, max_steps=, max_ms=)</code> を追加:&quot;rmojo&quot; は RMojo 実行、&quot;auto&quot; は公式 Mojo 関数が <code>ImportError</code> のとき RMojo へ自動切替、上限超過は HTTP 504、使った実行系は応答ヘッダー <code>x-rfastapi-runtime</code>(<code>mojo</code>/<code>rmojo</code>)。<code>rmojobridge.rs</code> は RMojo の <code>Limits.max_ms</code> 追加に追従。確認: <code>tests_rmojo_py.py</code>(全OK)・<code>tests/mojo_endpoint/test_rmojo_runtime.py</code> 5件成功・<code>cargo test --features rmojo --test rmojo_bridge</code> 成功。<strong>未確認</strong>: FastAPI 実アプリ越しのヘッダー出力(この PC に fastapi/starlette が無く、導入にはダウンロード許可が要る)、Linux/macOS での rmojo_py ビルド、wheel への同梱、リスト/辞書の値、RSS 上限。ビルドは 64bit Python を <code>PYO3_PYTHON</code> で指す(PATH 先頭は32bit)。
+<strong>English</strong>: Added <code>rust/rmojo-py</code> (PyO3, abi3, module <code>rmojo_py</code>): <code>Handler(source, max_steps, max_ms)</code> and <code>call(name, *args)</code> (None/bool/int/float/str) run Mojo-style (Python-syntax) source in RMojo on one big-stack worker (compiled once) and <strong>release the GIL during a call</strong> (another Python thread ticked about 28 times during a 300 ms spin). Limit overrun raises <code>TimeoutError</code>, other errors <code>ValueError</code>, and the worker recovers. <code>mojo_endpoint(..., runtime=None|&quot;mojo&quot;|&quot;rmojo&quot;|&quot;auto&quot;, source=, func=, max_steps=, max_ms=)</code> is new: &quot;rmojo&quot; runs in RMojo; &quot;auto&quot; falls back to RMojo when the official Mojo function raises <code>ImportError</code>; limit overrun is HTTP 504; the runtime used is reported in the <code>x-rfastapi-runtime</code> response header (<code>mojo</code>/<code>rmojo</code>). <code>rmojobridge.rs</code> follows RMojo's new <code>Limits.max_ms</code>. Verified: <code>tests_rmojo_py.py</code> (all OK), 5 tests in <code>tests/mojo_endpoint/test_rmojo_runtime.py</code>, and <code>cargo test --features rmojo --test rmojo_bridge</code>. <strong>Not verified</strong>: the header through a real FastAPI app (no fastapi/starlette on this PC; installing needs download permission), rmojo_py builds on Linux/macOS, shipping it in the wheel, list/dict values, an RSS cap. Build with a 64-bit Python via <code>PYO3_PYTHON</code> (the first <code>python</code> on PATH is 32-bit).</p>
+<h2>Versionless API の方針 / Versionless API policy (2026-11-25)</h2>
+<p><strong>日本語</strong>: このリポジトリのAPIは <strong>Versionless</strong>(URL・パッケージ名に <code>v1</code> 等を付けず、互換性を壊さず足すだけで進化させる)。欄は足すだけ・足す欄は省略可能・知らない欄は無視・名前変更は新名を足して旧を非推奨に(期限は既定で6か月以上、使用0を確認してから削除)・enumは未知の値を許容・安全上の緊急修正は例外。既存の <code>.v1</code> は呼び出し側を壊さないよう当面残し、版なしの別名を追加して段階的に畳む。詳細・出典は <a href="https://github.com/aon-co-jp/runo/blob/main/API-POLICY.md"><code>runo/API-POLICY.md</code></a> 末尾。適用はこれから順に行う。
+<strong>English</strong>: This repository's APIs are <strong>Versionless</strong>: no <code>v1</code> in URLs or package names; evolve by adding only, without breaking compatibility. Only add fields, new fields are optional, ignore unknown fields, rename by adding the new name and deprecating the old (default deadline 6 months or more, remove only after confirming zero use), tolerate unknown enum values, emergency security fixes are the exception. Existing <code>.v1</code> names stay for now so callers do not break; a versionless alias is added and <code>.v1</code> is retired in stages. Details and sources: the end of <a href="https://github.com/aon-co-jp/runo/blob/main/API-POLICY.md"><code>runo/API-POLICY.md</code></a>. Rollout is step by step.</p>
+<h2>2026-11-26 追記: FastAPI 実アプリ越しの確認 / Verified through a real FastAPI app</h2>
+<p><strong>日本語</strong>: 許可を得て fastapi・httpx を導入し(Python 3.13 64bit)、<code>tests/mojo_endpoint/test_rmojo_fastapi.py</code> で実 FastAPI アプリ越しに確認した: <code>/fib/20</code>=200・6765・ヘッダー <code>x-rfastapi-runtime: rmojo</code>、無限ループ=504、不正パス=422、504後も復帰、<code>/openapi.json</code> に経路が載る。全6件成功。<strong>未確認</strong>: Linux/macOS での rmojo_py ビルド、wheel 同梱、リスト/辞書の値、RSS 上限。
+<strong>English</strong>: With permission, fastapi and httpx were installed (64-bit Python 3.13) and <code>tests/mojo_endpoint/test_rmojo_fastapi.py</code> verified it through a real FastAPI app: <code>/fib/20</code> returns 200, 6765 and the header <code>x-rfastapi-runtime: rmojo</code>; an infinite loop gives 504; a bad path 422; it recovers after a 504; the route appears in <code>/openapi.json</code>. All 6 tests pass. <strong>Not verified</strong>: rmojo_py builds on Linux/macOS, wheel packaging, list/dict values, an RSS cap.</p>
+<h2>完成まで作り切る方針 / Finish everything policy (2026-11-27)</h2>
+<p><strong>日本語</strong>: 全リポジトリで、<strong>未確認は自動で確認し、未実施は実施し、未了は完成させる</strong>(確認を求めず進める)。使用頻度が低いと判断される機能や、<strong>1から作り直す大規模開発になる内容でも、やめずに最後まで開発・TEST・DEBUGする</strong>(別の方式で済ませない、後回しにしない)。進め方: 調査(英語・日本語の検索とGitHub) → 設計 → 実装 → 実機/実データで確認 → 失敗は原因を直して再試験 → README・CLAUDE・PORTING・POLICY を日英で更新 → push。「できた」と書くのは実測した範囲だけ、確認できなかった所は「未確認」と正直に書く。例外(確認を取る): 元に戻せない削除、秘密の公開、所有者の認証・決済・実機操作が要るもの、利用者のシステム設定の変更。
+<strong>English</strong>: In every repository, <strong>verify what is unverified, do what is not yet done, and finish what is unfinished</strong> automatically, without asking. Even features that look rarely used, or work that means <strong>a large rewrite from scratch, are developed, tested and debugged to the end</strong> (no substituting another approach, no postponing). Method: research (English and Japanese search plus GitHub) -&gt; design -&gt; implement -&gt; verify on real devices or data -&gt; fix causes and retest on failure -&gt; update README, CLAUDE, PORTING and POLICY in Japanese and English -&gt; push. Write &quot;done&quot; only for what was measured, and say &quot;unverified&quot; honestly for the rest. Exceptions that still need confirmation: irreversible deletions, publishing secrets, anything needing the owner's authentication, payment or real-device actions, and changes to the user's system settings.</p>
+<h2>2026-12-01 改名の取りこぼしを反映・試験実測 / Rename leftovers committed, tests measured</h2>
+<p><strong>日本語</strong>: mfastapi→rfastapi の置換の取りこぼし(ワークフロー・<code>rfastapi-core</code> のパス・ページなど107ファイル)をコミット。WSL(Ubuntu-24.04)で <code>pip install .</code>(<code>rfastapi</code> 0.2.6、<code>backend()=rust</code>)後に <code>test_autoupdate.py</code>+<code>compat/test_tutorial_apps.py</code> = <strong>8件成功</strong>。<strong>注意</strong>: <code>tests/</code> 全体を一括で pytest に渡すと、<code>rfastapi_equiv_selftest</code> の <code>sys.exit(0)</code> で収集が止まる(既存の癖。個別に実行する)。未了: <code>test_rust_core.py</code>(<code>RFASTAPI_RS_LIB</code> が要る)の再実行、Mac・iPhone 実機。
+<strong>再開用メッセージ</strong>: 前の続きです。<code>F:\runo\PORTING.md</code> 末尾を読み、RFastAPI・2RFastAPI・RMojo・pl2pl の未了を確認なしで進めてください。試験は WSL Ubuntu-24.04 の <code>/root/pt-venv</code> と <code>pip install /root/w/RFastAPI</code>。毎回 README・CLAUDE・PORTING・POLICY を日英で書き、push、VPS を fetch+merge --ff-only。実測してから完了、秘密は書かない、新REST なし、返答は日本語。
+<strong>English</strong>: Rename leftovers (workflows, the <code>rfastapi-core</code> path, pages; 107 files) are committed. In WSL (Ubuntu-24.04) after <code>pip install .</code> (<code>rfastapi</code> 0.2.6, <code>backend()=rust</code>): <code>test_autoupdate.py</code> + <code>compat/test_tutorial_apps.py</code> = <strong>8 pass</strong>. <strong>Note</strong>: passing all of <code>tests/</code> to pytest at once stops collection at <code>sys.exit(0)</code> in <code>rfastapi_equiv_selftest</code> (an existing quirk; run files individually). Open: re-run <code>test_rust_core.py</code> (needs <code>RFASTAPI_RS_LIB</code>), real Mac/iPhone.
+<strong>Resume message</strong>: Continuing from before. Read the end of <code>F:\runo\PORTING.md</code>, then keep working through the open items of RFastAPI, 2RFastAPI, RMojo and pl2pl without asking. Tests: WSL Ubuntu-24.04, <code>/root/pt-venv</code> and <code>pip install /root/w/RFastAPI</code>. Every time write README, CLAUDE, PORTING and POLICY in Japanese and English, push, and fast-forward VPS clones. Measure before saying done, never write secrets, no new REST, reply in Japanese.</p>
+<h2>2026-12-02 RMojo橋渡し: 複数ワーカーと IR の runtime:&quot;rmojo&quot; / RMojo bridge: multiple workers and IR runtime:&quot;rmojo&quot;</h2>
+<p><strong>日本語</strong>: <code>rust/rfastapi-server</code>(機能 <code>rmojo</code>)に、(1) 複数ワーカー <code>rmojo_handler_n(..., workers)</code>(各ワーカーが1回ずつコンパイル、共有キューから取り出す。既定は <code>default_workers()</code>=コア数、最大8、環境変数 <code>RFASTAPI_RMOJO_WORKERS</code> で上書き)、(2) IR の <code>runtime:&quot;rmojo&quot;</code> ルートを Python 無しで実行する <code>routes_from_ir</code> と <code>rfastapi-server r &lt;port&gt; &lt;ir.json&gt;</code> を追加した。IR 項目は path/name/method/source/func/params[{name,in,type}]/returns/limits.steps/workers。<code>runtime</code> が rmojo 以外ならエラー(黙って別の実行系にしない)。<strong>実測(WSL Ubuntu-24.04)</strong>: <code>cargo test --features rmojo</code> で bridge 3件(既存+複数ワーカー8並列+IR)と既定の10件が成功。実HTTP(release、<code>r</code> モード)で <code>/fib/10</code>=55、<code>/fib/30</code> 8並列は workers=1 で1.04秒、workers=4 で0.30秒(約3.5倍)。<strong>未了</strong>: リスト/辞書の値、時間(ms)・RSS 上限、IR の <code>limits.ms</code>/<code>mem_mb</code>、POST 本文ルート、Python 側 <code>mojo_endpoint(runtime=&quot;rmojo&quot;)</code> の複数ワーカー(GILを手放すので Python スレッドで並列化できるが未測定)、<code>runtime:&quot;auto&quot;</code> の IR 対応。
+<strong>English</strong>: In <code>rust/rfastapi-server</code> (feature <code>rmojo</code>): (1) multiple workers via <code>rmojo_handler_n(..., workers)</code> (each worker compiles once and pulls from a shared queue; default <code>default_workers()</code> = core count, max 8, override with env <code>RFASTAPI_RMOJO_WORKERS</code>); (2) <code>routes_from_ir</code> and <code>rfastapi-server r &lt;port&gt; &lt;ir.json&gt;</code> run IR <code>runtime:&quot;rmojo&quot;</code> routes without Python. IR fields: path/name/method/source/func/params[{name,in,type}]/returns/limits.steps/workers. Any runtime other than rmojo is an error (no silent fallback). <strong>Measured (WSL Ubuntu-24.04)</strong>: <code>cargo test --features rmojo</code> passes the 3 bridge tests (existing, 8-way parallel multi-worker, IR) and the 10 default tests. Over real HTTP (release, <code>r</code> mode): <code>/fib/10</code>=55; 8 parallel <code>/fib/30</code> took 1.04 s with workers=1 and 0.30 s with workers=4 (about 3.5x). <strong>Open</strong>: list/dict values, time (ms) and RSS limits, IR <code>limits.ms</code>/<code>mem_mb</code>, POST-body routes, multi-worker use from Python <code>mojo_endpoint(runtime=&quot;rmojo&quot;)</code> (it releases the GIL so Python threads could parallelize it; unmeasured), IR support for <code>runtime:&quot;auto&quot;</code>.</p>
+<ul>
+<li><strong>2026-12-02 依存更新(url 脆弱性・メジャー更新) / Dependency updates (url advisory, majors)</strong>: <code>converters/cobol_to</code> の <code>url</code> を 2.5.9 へ(RUSTSEC-2026-0592)。<code>rfd</code> 0.18(Windows で <code>cargo check</code> 成功)、<code>sha2</code> 0.11、<code>sysinfo</code> 0.40(<code>System::new()</code> が <code>Result</code> に。失敗時はメモリ0扱いで最小LLM候補)、<code>ureq</code> 3(<code>tls</code> は <code>ureq/rustls</code>、<code>.set</code>→<code>.header</code>、<code>.timeout</code>→<code>config().timeout_global</code>、<code>Error::Status</code> はステータス確認で再現)。ルートの <code>cargo test</code> は全件成功(WSL Ubuntu-24.04)。<strong>未確認</strong>: <code>cobol_to</code> のGUIはWSLにwayland開発ライブラリが無くLinuxでは未ビルド、<code>rfd</code> 0.18 の実画面での動作は未確認。<em>Updated <code>url</code> to 2.5.9 in cobol_to (RUSTSEC-2026-0592), <code>rfd</code> 0.18 (Windows <code>cargo check</code> OK), <code>sha2</code> 0.11, <code>sysinfo</code> 0.40 (<code>System::new()</code> now returns <code>Result</code>; on failure memory counts as 0, picking the smallest LLM), and <code>ureq</code> 3 (<code>tls</code> = <code>ureq/rustls</code>, new header/timeout API, status errors reproduced by checking the code). Root <code>cargo test</code> passes in WSL. Unverified: the cobol_to GUI is not built on Linux (no wayland dev libs in WSL) and <code>rfd</code> 0.18 was not exercised on a real screen.</em></li>
+</ul>
+<h2>2026-12-02 rfastapi-server (feature rmojo): 時間上限・POST本文・リスト/辞書 / time limit, POST body, list/dict</h2>
+<p><strong>日本語</strong>: IR の <code>limits.ms</code>(実時間上限、超過は504、実測0.16秒で停止)を実施。POST本文は <code>params</code> の <code>&quot;in&quot;:&quot;body&quot;</code>(<code>int|str|json</code>)で最上位フィールドを渡す(本文なしは422)。RMojo の値型にリスト・辞書が無いため、リスト/辞書は <strong>JSON文字列として渡し</strong>、戻り値 <code>&quot;returns&quot;:&quot;json&quot;</code> はJSON文字列をそのまま返す(不正JSONは500)。<code>MemoryError</code> は507。<strong>未了</strong>: <code>limits.mem_mb</code> はRMojoに1呼び出しごとのメモリ上限が無く実施できないため、IRに書くと明示エラーで拒否する。リスト/辞書をMojo内でネイティブに扱う処理は未対応。試験: <code>cargo test --features rmojo</code> 全成功、実HTTP(curl、<code>tests/ir/body_limits.json</code>)で /add=10(200)・/echo(200)・本文なし422・/slow 504 を確認。
+<strong>English</strong>: Implemented IR <code>limits.ms</code> (wall-clock cap; over the cap returns 504, measured stop at 0.16 s). POST bodies use <code>&quot;in&quot;:&quot;body&quot;</code> params (<code>int|str|json</code>) reading top-level fields (missing body gives 422). RMojo has no list/dict value type, so lists/dicts are <strong>passed as JSON text</strong>, and <code>&quot;returns&quot;:&quot;json&quot;</code> sends the returned JSON text as is (invalid JSON gives 500). <code>MemoryError</code> maps to 507. <strong>Open</strong>: <code>limits.mem_mb</code> cannot be enforced (RMojo has no per-call memory cap), so an IR containing it is rejected with a clear error; native list/dict handling inside Mojo is not done. Tests: <code>cargo test --features rmojo</code> all pass; real HTTP with curl (<code>tests/ir/body_limits.json</code>): /add=10 (200), /echo (200), no body 422, /slow 504.</p>
+<ul>
+<li><strong>2026-12-02 limits.mem_mb(RMojo経路) / limits.mem_mb for the RMojo path</strong>: <strong>日本語</strong>: IR の <code>limits.mem_mb</code> を実施した。RMojo 自体にメモリ上限は無いため、サーバー側の計数アロケーター(<code>src/memcap.rs</code>、スレッドごとのカウンタ、機能 <code>rmojo</code> のときだけ有効)で1呼び出しのピーク確保量を測り、上限超過は <strong>507</strong>(<code>MemoryError</code>、<code>limits.ms</code> の504と同じ流儀)で返す。0や数値以外は IR エラー。<strong>限界(未確認ではなく仕様)</strong>: 判定は呼び出しの<strong>後</strong>で、先回りの中断ではない。極端に速く確保し続ける処理は <code>limits.steps</code>・<code>limits.ms</code>・RMojo 側の MemoryError 上限でしか止まらない。他スレッドで解放された分は数え方がずれうる。実測(WSL Ubuntu-24.04): <code>cargo test --features rmojo</code> 全成功(bridge 5件、<code>tests/ir/mem_limit.json</code>)、実HTTP(curl)で /big/1000=200、/big/3000000=507(45 MiB 使用、上限16)、再度 /big/1000=200、上限なしの /nolimit/3000000=200。<strong>未確認</strong>: 先回りの強制中断、Windows ネイティブでの実測。 <strong>English</strong>: Implemented IR <code>limits.mem_mb</code>. RMojo has no memory cap, so the server counts allocations with a counting global allocator (<code>src/memcap.rs</code>, per-thread counters, active only with the <code>rmojo</code> feature), measures each call's peak and returns <strong>507</strong> (<code>MemoryError</code>, same style as <code>limits.ms</code> -&gt; 504) when it is over the cap. Zero or non-numeric values are IR errors. <strong>Limitation (by design)</strong>: the check runs <strong>after</strong> the call, not pre-emptively; a handler that allocates extremely fast is still bounded only by <code>limits.steps</code>, <code>limits.ms</code> and RMojo's own MemoryError guards, and memory freed on other threads can skew the count. Measured (WSL Ubuntu-24.04): <code>cargo test --features rmojo</code> all pass (5 bridge tests, <code>tests/ir/mem_limit.json</code>); real HTTP with curl: /big/1000=200, /big/3000000=507 (45 MiB used, cap 16), /big/1000=200 again, uncapped /nolimit/3000000=200. <strong>Unverified</strong>: pre-emptive abort, native Windows measurement.</li>
+</ul>
+<h2>2026-12-02 メモリ上限の先回り(調査と実装) / Pre-emptive memory bound (research and implementation)</h2>
+<p><strong>日本語</strong>: 調査結果: 呼び出しの最中に止めるには、(a) アロケーターから panic/null を返す(未定義動作または abort でプロセスごと落ちる)、(b) 監視スレッドで中断(RMojo に中断手段が無い)のいずれも RFastAPI 側だけでは安全にできない。そこで RFastAPI 側だけで可能な範囲として、<strong>ルート単位のメモリ予算</strong>を実装した: 環境変数 <code>RFASTAPI_RMOJO_MEM_BUDGET_MB</code> と <code>limits.mem_mb</code> から、同時実行ワーカー数を <code>予算 / mem_mb</code>(最小1)に制限する(<code>workers_for_mem_budget</code>)。最悪ケース(ワーカー数×上限)を呼び出し開始前に抑える。既定(環境変数なし)は従来どおり。テスト <code>rmojo_mem_budget_caps_workers</code> 追加、cargo test(rmojo 機能)全件成功。<strong>未確認</strong>: 実サーバーでの環境変数つきの実測、超過してからの 507 自体は従来どおり(呼び出し中の中断ではない)。
+<strong>RMojo 側の要望(RMojo は変更していない)</strong>: インタープリターに <code>max_mem_bytes</code>(Limits)を足し、割り当て時に <code>MemoryError</code> を返してほしい(<code>max_steps</code>/<code>max_ms</code> と同じ層)。これが入れば 507 を呼び出し中に出せる。
+<strong>English</strong>: Findings: stopping mid-call from RFastAPI alone is not safe: returning null/panicking from the allocator is undefined behaviour or aborts the whole process, and a watchdog thread cannot interrupt RMojo (no cancel hook). What RFastAPI can do alone was implemented as a <strong>per-route memory budget</strong>: env <code>RFASTAPI_RMOJO_MEM_BUDGET_MB</code> and <code>limits.mem_mb</code> cap the concurrent workers at <code>budget / mem_mb</code> (min 1) via <code>workers_for_mem_budget</code>, bounding the worst case (workers x cap) before any call starts. Default (no env) is unchanged. Test <code>rmojo_mem_budget_caps_workers</code> added; the whole cargo test suite with the rmojo feature passes. <strong>Unverified</strong>: a live-server measurement with the env set; the 507 itself is still raised after the call, not mid-call.
+<strong>Request to RMojo (RMojo was not changed)</strong>: add <code>max_mem_bytes</code> to <code>Limits</code> and return <code>MemoryError</code> at allocation time (same layer as <code>max_steps</code>/<code>max_ms</code>); then 507 can fire mid-call.</p>
+<h2>2026-12-05 opentelemetry-api 1.46.0 を除外 / Exclude opentelemetry-api 1.46.0</h2>
+<p><strong>日本語</strong></p>
+<ul>
+<li>症状: 最新を入れると FastAPI のアプリが全リクエストで 500(<code>TypeError: get_logger() takes 1 positional argument ...</code>)。</li>
+<li>確認(WSL): fastapi 0.165.1 は opentelemetry-api 1.46.0 で失敗し、1.45.0 では 200。</li>
+<li>対応: 生成する <code>requirements.txt</code> と CI の <code>pip install</code> に <code>opentelemetry-api!=1.46.0</code> を足した。この版だけを除くので、直った後の版はそのまま入る。</li>
+<li>すでに生成したアプリは、この1行を自分で足してください。</li>
+</ul>
+<p><strong>English</strong></p>
+<ul>
+<li>Symptom: with the latest packages every request to a FastAPI app returned 500 (<code>TypeError: get_logger() takes 1 positional argument ...</code>).</li>
+<li>Verified (WSL): fastapi 0.165.1 fails with opentelemetry-api 1.46.0 and returns 200 with 1.45.0.</li>
+<li>Fix: added <code>opentelemetry-api!=1.46.0</code> to generated <code>requirements.txt</code> files and CI <code>pip install</code> lines. Only that release is excluded, so later fixed releases are picked up.</li>
+<li>Apps generated earlier need that line added by hand.</li>
+</ul>
+<h2>RFastAPI — shared review / 共通レビュー</h2>
+<p>State the Python and FastAPI versions tested. Track experimental Mojo bindings separately.</p>
+<p>検証した Python と FastAPI のバージョンを明記します。実験段階の Mojo バインディングは別に管理します。</p>
+<p>Use the checks in <a href="RFastAPI-doc-a54ff182c7e8acf56acf.html">AGENTS.md</a> for Claude, ChatGPT and Codex. / Claude、ChatGPT、Codex で同じ確認手順を使います。</p>
+<h2>RFastAPI — proposal review / 設計案の確認</h2>
+<p>Validate signed lengths before conversion and keep the input allocation alive throughout the call.</p>
+<p>符号付きの長さは型変換前に検証し、呼び出し中は入力領域を保持します。</p>
+<p>Check <a href="RFastAPI-doc-29ee6724c19056a786a7.html">PORTING.md</a> and <a href="RFastAPI-doc-7bccec245164b8770638.html">POLICY.md</a>. Keep proposals separate from measured results. / 設計案と実測結果を区別します。 <a href="RFastAPI-doc-a54ff182c7e8acf56acf.html">AGENTS.md</a></p>
+<h2>Open choice / 未決の選択肢</h2>
+<p>Compare a single approach with a hybrid and selective reuse. Explain the added maintenance cost for solo and team projects. Keep the following trial provisional. / 単独採用、併用、長所だけを取り入れる案を比較し、個人・チーム別に保守負担を示します。以下は未決の試行案です。</p>
+<p>Choose one host per listener after comparing error compatibility and p95 latency on identical requests.</p>
+<p>同一リクエストでエラー互換性と応答時間の95パーセンタイルを比較し、待ち受け先ごとにホストを1つ選びます。</p>
+</main></body></html>

@@ -1,0 +1,208 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RFastAPI · DESIGN.md</title><style>
+:root{color-scheme:light dark;--ink:#172d43;--muted:#4b6176;--bg:#f6f9fc;--paper:#fff;--line:#d5e1eb;--link:#095ba7}
+@media(prefers-color-scheme:dark){:root{--ink:#eef5fc;--muted:#b4c7d8;--bg:#101822;--paper:#182535;--line:#344a61;--link:#8acaff}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:24px 16px 64px;color:var(--ink);background:var(--bg);font:17px/1.75 system-ui,sans-serif;overflow-wrap:anywhere}
+header,nav,.langs,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+a{color:var(--link);text-underline-offset:3px}
+summary{cursor:pointer;color:var(--link);font-weight:600}
+details{padding:10px 0}
+nav a,.langs a{padding:6px 12px;border:1px solid var(--line);border-radius:7px;background:var(--paper);text-decoration:none}
+nav a:hover,.langs a:hover{border-color:var(--link)}
+a[aria-current]{background:#125ca3;color:white}
+h1{font-size:clamp(1.5rem,4vw,2.1rem);line-height:1.35;margin:24px 0}
+section{margin-top:2rem;border-top:2px solid var(--link);padding-top:1rem}h2{font-size:1.4rem;margin:0 0 12px}article h3{margin:0}
+article{scroll-margin-top:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:18px 0;padding:clamp(14px,3vw,28px)}
+article:target{border-color:var(--link)}
+pre{direction:ltr;overflow:auto;padding:16px;border-radius:8px;background:#102339;color:#e6f4ff;font:14px/1.6 monospace;text-align:left}
+footer,.label{font-size:.9rem;color:var(--muted)}
+table{display:block;overflow:auto}td,th{padding:.4rem;border:1px solid var(--line)}body{overflow-wrap:anywhere}</style><body><nav><a href="RFastAPI-catalog.html#development">開発編 / Development</a><a href="https://github.com/aon-co-jp/RFastAPI/blob/main/DESIGN.md">GitHub</a></nav><main dir="auto"><h1>rfastapi 設計書(新規設計・初版 2026-11-14)</h1>
+<p>Mojo Support for Python's FastAPI. 対象リポジトリ: https://github.com/aon-co-jp/RFastAPI (現状は空)。
+この文書は調査結果に基づく設計案で、実装・コミット・rfastapiリポジトリへの移動はまだ行っていない。</p>
+<h2>1. 調査結果(英語・日本語のWeb検索とGitHub検索)</h2>
+<table>
+<thead>
+<tr>
+<th>対象</th>
+<th>分かったこと</th>
+<th>設計への影響</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FastAPI 本家</td>
+<td>Starlette(ASGI)+Pydantic v2 の上に構築。型ヒントから検証・DI・OpenAPIを生成。版は検索結果で食い違う(0.141〜0.162付近)ため<strong>着手時にPyPIで確認</strong>。</td>
+<td>互換の基準はFastAPIの公開API(デコレータ・<code>Depends</code>・<code>APIRouter</code>・OpenAPI出力)。</td>
+</tr>
+<tr>
+<td>Mojo→Python</td>
+<td><code>PythonModuleBuilder</code>で<code>.so</code>(拡張モジュール)化。<code>mojo build --emit shared-lib</code>、<code>mojo.importer</code>で自動ビルド。<strong>ベータ</strong>。キーワード専用引数・<code>**kwargs</code>・computed property未対応、stdlib外パッケージは手動ビルド。構文が版で変わる(<code>fn</code>→<code>def</code>、<code>python.bindings</code>→<code>std.python.bindings</code>)。</td>
+<td>Mojoを「Pythonから呼ぶ拡張」として使う層は薄く保ち、構文はMojo版を固定する。</td>
+</tr>
+<tr>
+<td>Python→Mojo呼び出し</td>
+<td>Mojoから呼ぶPythonは<code>raises</code>必須、GILとインタプリタの費用でMojoの速さが消える。</td>
+<td>ホットパスにPython呼び出しを置かない設計にする。</td>
+</tr>
+<tr>
+<td>Lightbug(<code>Lightbug-HQ/lightbug_http</code>)</td>
+<td>MIT、純Mojo HTTP/1.1。<strong>2026-05-12にアーカイブ済み・本番不可</strong>。</td>
+<td>土台に採用しない。</td>
+</tr>
+<tr>
+<td>Flare(<code>ehsanmok/flare</code> v0.13.1、MIT)</td>
+<td>HTTP/1.1・HTTP/2、WebSocket、TLS1.2/1.3(OpenSSL)、<code>SO_REUSEPORT</code>ワーカー、epoll/kqueue(io_uringは任意)、ルータ、ミドルウェア、gRPC・OpenAPI言及あり。2026-11-07更新、fuzz多数。</td>
+<td><strong>Mojo側HTTP土台の第一候補</strong>。ただしMojo版・内部の循環importなど要確認。</td>
+</tr>
+<tr>
+<td>Milkha(PyPI)</td>
+<td>Flare上の「FastAPI互換」Mojoフレームワーク。速度倍率(10〜50倍)は<strong>公称の推定で実測ではない</strong>。GitHubの元リポジトリはこの調査では見つからず(<code>ehsanmok/milkha</code>は404)。</td>
+<td>競合/先行例。互換範囲を自前で定義し、倍率は自分で実測する。</td>
+</tr>
+<tr>
+<td>dodo(<code>dodo-mojo/dodo</code>、Apache-2.0)</td>
+<td>Mojo製Webフレームワーク(AI/GPU/CV内蔵)、2026-11-11更新。</td>
+<td>参考。思想が異なる(単独完結型)。</td>
+</tr>
+<tr>
+<td>Granian / Robyn</td>
+<td>RustのHTTPサーバー(Hyper+Tokio、PyO3)がASGI/RSGI/WSGIのPythonアプリを動かす。</td>
+<td><strong>Rust層の先例</strong>。FastAPI自体はそのまま載せて速くできる。</td>
+</tr>
+</tbody>
+</table>
+<p>結論: 「FastAPI互換のMojoフレームワーク」は既にMilkhaが存在し、Lightbugは終了。
+rfastapiの価値は <strong>(1)本家FastAPIアプリを壊さず段階的にMojo/Rustへ移せること、(2)RUNOの方針(Connect/gRPC・RS-JSON・共有基盤)に合うこと</strong>に置く。</p>
+<h2>2. 目標と非目標</h2>
+<p>目標</p>
+<ul>
+<li>本家FastAPIのコード(<code>@app.get</code>・<code>Depends</code>・Pydanticモデル)を<strong>そのまま</strong>動かし、重い所だけMojo/Rustへ差し替えられる。</li>
+<li>純Mojoで書く道(Flare上の型付きハンドラ)も用意し、同じOpenAPIを出す。</li>
+<li>C++は<strong>C ABI(<code>extern &quot;C&quot;</code>)経由の連携</strong>(既存C++資産の呼び出し)に限定する。</li>
+</ul>
+<p>非目標</p>
+<ul>
+<li>FastAPIの全機能の再実装(Pydanticの完全互換、全ミドルウェア等)。</li>
+<li>新規RESTの拡張(CLAUDE.mdのREST全廃方針に従い、管理系APIはConnect/gRPC。FastAPI互換のHTTPは「互換のための入口」として提供し、新規の自前APIは方針どおりConnectで作る)。</li>
+</ul>
+<h2>3. アーキテクチャ(3段階、下に行くほど高速・低互換)</h2>
+<pre><code>段階A  互換モード  : CPython FastAPI + Starlette
+                     ├ サーバー: Rust (Granian相当/自前 rfastapi-server, ASGI)
+                     └ 計算: Mojo拡張(.so)/Rust拡張(PyO3)/C++(C ABI) を関数単位で差し替え
+段階B  ハイブリッド: Mojoがルーティング・HTTP・検証を担当(Flare)、
+                     Pythonハンドラは「境界」を越えて呼ぶ(GIL費用あり)
+段階C  純Mojo      : Mojoの型付きハンドラのみ。Pythonは起動時の設定読み込み以外不使用。
+</code></pre>
+<p>共通の核(3段階で共有する契約):</p>
+<ol>
+<li><strong>ルート表(IR)</strong>: パス・メソッド・パラメータ型・応答型・依存関係をJSONで表す中間表現。FastAPIのデコレータ収集(段階A)とMojoの<code>comptime</code>宣言(段階C)の両方から生成。</li>
+<li><strong>OpenAPI 3.1生成</strong>: IRから出力。FastAPIの<code>/openapi.json</code>と差分比較するテストを置く(互換の客観指標)。</li>
+<li><strong>検証</strong>: Pydanticモデルは段階AでPydanticのまま。B/CではIRのスキーマからMojo側で検証。JSONは<code>RS-JSON</code>方針(サイズ・深さ・重複キー上限つき)で読む。</li>
+</ol>
+<h3>言語ごとの役割</h3>
+<ul>
+<li><strong>Python</strong>: 互換面(デコレータ、<code>Depends</code>、Pydantic)、利用者のコード。</li>
+<li><strong>Mojo</strong>: 計算ホットパス(Pythonから<code>PythonModuleBuilder</code>で呼ぶ)、段階B/CのHTTP(Flare)。</li>
+<li><strong>Rust</strong>: 前面サーバー・IR/OpenAPI生成・RS-JSON・PyO3拡張(Mojoのベータ機能に依存しない安定側)。</li>
+<li><strong>C++</strong>: C ABI越しの既存ライブラリ呼び出しのみ。</li>
+</ul>
+<h3>配備方針との整合(CLAUDE.md 2026-11-09)</h3>
+<p>Mojoランタイム・計算基盤はVPSに<strong>1回だけ</strong>入れ、サイトごとに同梱しない。各サイトはrfastapiをConnect/gRPCで呼ぶ。同時要求はワーカー/テナント単位で分離する。</p>
+<h2>4. 互換範囲(段階A→Cの順に広げる)</h2>
+<table>
+<thead>
+<tr>
+<th>機能</th>
+<th>A</th>
+<th>B</th>
+<th>C</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@app.get/post/...</code>・パス/クエリ/本文</td>
+<td>○</td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td>Pydanticモデル検証</td>
+<td>○(本家)</td>
+<td>△(IR検証)</td>
+<td>△</td>
+</tr>
+<tr>
+<td><code>Depends</code>(DI)</td>
+<td>○</td>
+<td>△(同期/非同期の基本)</td>
+<td>△</td>
+</tr>
+<tr>
+<td><code>APIRouter</code>・ミドルウェア</td>
+<td>○</td>
+<td>△</td>
+<td>△</td>
+</tr>
+<tr>
+<td>OpenAPI 3.1・<code>/docs</code></td>
+<td>○</td>
+<td>○</td>
+<td>○</td>
+</tr>
+<tr>
+<td>WebSocket・SSE</td>
+<td>○</td>
+<td>○(Flare)</td>
+<td>○</td>
+</tr>
+<tr>
+<td>バックグラウンドタスク・lifespan</td>
+<td>○</td>
+<td>△</td>
+<td>後回し</td>
+</tr>
+</tbody>
+</table>
+<p>○=対応、△=一部、空欄は未定。互換表は実装ごとにテスト結果で更新する(推測で○にしない)。</p>
+<h2>5. リポジトリ構成案(rfastapi)</h2>
+<pre><code>rfastapi/
+  README.md CLAUDE.md PORTING.md       # 日本語(GitHub側は後で多言語)
+  python/rfastapi/                     # 互換層・IR収集・importフック
+  mojo/                                # PythonModuleBuilder拡張、段階B/C(Flare)
+  rust/ (workspace)                    # server, ir, openapi, pyo3拡張
+  cpp/                                 # C ABIラッパ(必要時のみ)
+  tests/compat/                        # 本家FastAPIとの応答/OpenAPI差分テスト
+  bench/                               # 実測(本家FastAPI・Granian・Milkhaと比較)
+</code></pre>
+<h2>6. 検証計画(性能の主張は実測のみ)</h2>
+<ol>
+<li>互換テスト: 本家FastAPI公式チュートリアルの例を段階A/B/Cで動かし、レスポンスと<code>/openapi.json</code>を差分比較。</li>
+<li>性能: plaintext/JSON/DB往復を、本家FastAPI(uvicorn)・Granian・Milkha・rfastapi各段階で同一マシン・同一条件に測る。Milkhaの「10〜50倍」は鵜呑みにしない。</li>
+<li>境界費用: Mojo拡張を1リクエスト内で何回呼ぶとGIL費用が利得を上回るか測る。</li>
+<li>セキュリティ: 外部入力はRS-JSONの上限つきパース、fuzz(Flare同様)をCIに。</li>
+</ol>
+<h2>7. 主なリスク</h2>
+<ul>
+<li>Mojo→Python呼び出しは<strong>ベータ</strong>で構文が版ごとに変わる → Mojo版を固定、Rust(PyO3)を安定側の逃げ道に。</li>
+<li>Flareの単独メンテ依存・ライセンス/Mojo版の未確認 → 採用前に確認、代替はRust側サーバー(段階A)。</li>
+<li>Milkhaとの重複 → 差別化は「本家アプリの段階移行」と「RUNO方針整合」。</li>
+<li>FastAPIの版が速く動く → 互換基準版を固定し、追従は<code>version-control</code>で監視。</li>
+</ul>
+<h2>8. 次の一手(要判断)</h2>
+<ol>
+<li>作業場所: <code>F:\RFastAPI</code>にcloneして作るか(新規フォルダは事前相談の運用のため未作成)。</li>
+<li>段階Aの最小実装(IR収集+OpenAPI差分テスト)から着手するか。</li>
+<li>FlareのMojo版・ライセンス・Mojoの実インストール可否(WSL等)の確認。</li>
+</ol>
+<h2>出典</h2>
+<ul>
+<li>https://pypi.org/project/milkha/</li>
+<li>https://github.com/Lightbug-HQ/lightbug_http (2026-05-12アーカイブ)</li>
+<li>https://ehsanmok.github.io/flare/flare/</li>
+<li>https://mojolang.org/docs/manual/python/mojo-from-python/</li>
+<li>https://github.com/Aeron/granian</li>
+<li>https://github.com/dodo-mojo/dodo</li>
+<li>https://fastapi.tiangolo.com/release-notes/</li>
+</ul>
+</main></body></html>

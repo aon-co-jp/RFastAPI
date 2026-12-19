@@ -1,0 +1,208 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RFastAPI · DESIGN-MOJO.md</title><style>
+:root{color-scheme:light dark;--ink:#172d43;--muted:#4b6176;--bg:#f6f9fc;--paper:#fff;--line:#d5e1eb;--link:#095ba7}
+@media(prefers-color-scheme:dark){:root{--ink:#eef5fc;--muted:#b4c7d8;--bg:#101822;--paper:#182535;--line:#344a61;--link:#8acaff}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:24px 16px 64px;color:var(--ink);background:var(--bg);font:17px/1.75 system-ui,sans-serif;overflow-wrap:anywhere}
+header,nav,.langs,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+a{color:var(--link);text-underline-offset:3px}
+summary{cursor:pointer;color:var(--link);font-weight:600}
+details{padding:10px 0}
+nav a,.langs a{padding:6px 12px;border:1px solid var(--line);border-radius:7px;background:var(--paper);text-decoration:none}
+nav a:hover,.langs a:hover{border-color:var(--link)}
+a[aria-current]{background:#125ca3;color:white}
+h1{font-size:clamp(1.5rem,4vw,2.1rem);line-height:1.35;margin:24px 0}
+section{margin-top:2rem;border-top:2px solid var(--link);padding-top:1rem}h2{font-size:1.4rem;margin:0 0 12px}article h3{margin:0}
+article{scroll-margin-top:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:18px 0;padding:clamp(14px,3vw,28px)}
+article:target{border-color:var(--link)}
+pre{direction:ltr;overflow:auto;padding:16px;border-radius:8px;background:#102339;color:#e6f4ff;font:14px/1.6 monospace;text-align:left}
+footer,.label{font-size:.9rem;color:var(--muted)}
+table{display:block;overflow:auto}td,th{padding:.4rem;border:1px solid var(--line)}body{overflow-wrap:anywhere}</style><body><nav><a href="RFastAPI-catalog.html#development">開発編 / Development</a><a href="https://github.com/aon-co-jp/RFastAPI/blob/main/DESIGN-MOJO.md">GitHub</a></nav><main dir="auto"><h1>RFastAPI × Mojo × RMojo 対応設計(2026-11-23)</h1>
+<p><code>DESIGN.md</code>(2026-11-14、段階A/B/C)の続きとして、<strong>Mojo 対応を「公式 Mojo」と「RMojo」の2系統でどう持つか</strong>を決める設計書。
+実装の現状は <code>CLAUDE.md</code>・<code>PORTING.md</code> が正本で、この文書は<strong>これから作るものの設計</strong>。推測で「できた」と書かない(未検証は未検証と書く)。</p>
+<h2>1. 現状(コードで確認した事実)</h2>
+<table>
+<thead>
+<tr>
+<th>部品</th>
+<th>現状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>python/rfastapi/mojo.py</code></td>
+<td><code>mojo_endpoint(fn, params, returns)</code>。Mojo(など)の関数に、宣言したシグネチャを持つ薄い Python 関数をかぶせ、FastAPI に登録する。検証・DI・OpenAPI は本家のまま。Mojo 関数の実行中は GIL を保持する。</td>
+</tr>
+<tr>
+<td><code>mojo/*.mojo</code></td>
+<td>公式 Mojo 製。<code>rfastapi_cabi.mojo</code>(C ABI、ctypes 用)、<code>rfastapi_native.mojo</code>(<code>PythonModuleBuilder</code> 拡張)、<code>rfastapi_match/table</code>(Starlette 互換のパス照合・trie)、<code>server_b/c.mojo</code>(純 Mojo サーバー=基準実装)。</td>
+</tr>
+<tr>
+<td><code>rust/rfastapi-server</code></td>
+<td>配布の正。GET/HEAD/POST/PUT/PATCH/DELETE と JSON 本文、422/405/413、OpenAPI。純 Mojo 版は「正しい Mojo として動くかの確認」用に残す(2026-11-16 決定)。</td>
+</tr>
+<tr>
+<td><code>rust/rfastapi-core</code> / <code>rfastapi-py</code></td>
+<td>IR・OpenAPI・パス照合の Rust コアと PyO3 拡張。</td>
+</tr>
+<tr>
+<td>RMojo(<code>F:\RMojo</code>、v0.4.4)</td>
+<td>Rust 製の Mojo 風言語。<strong>単一バイナリ <code>rmojo</code>(<code>src/main.rs</code> 3037 行、ライブラリ化されていない)</strong>。Python 構文のサブセット+<code>.mojo</code> の <code>fn/var/struct</code> 等(<code>src/mojo_syntax.rs</code>)。型付き <code>int -&gt; int</code> 関数だけをコンパイル(CPython 3.14 比 約1.6〜1.9倍)、型なしは CPython より遅い。整数は 64bit(溢れはエラー)。Windows/Linux/macOS/Android/Android TV(エミュ)で動作確認済み、iOS はコンパイル確認のみ。<strong>import・ポインタ・パラメータ化・スライス・タプル型は未対応</strong>。</td>
+</tr>
+</tbody>
+</table>
+<p>つまり、いま「RMojo で FastAPI のハンドラを動かす」道は<strong>無い</strong>(RMojo はコマンドとしてしか呼べない)。これを作るのが本設計の中心。</p>
+<h2>2. なぜ2系統か(役割分担)</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>公式 Mojo</th>
+<th>RMojo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>強み</td>
+<td>本物の Mojo。SIMD・GPU・MAX。ホットパスの最高速。</td>
+<td>Rust 製で<strong>公式 Mojo が動かない所(ネイティブ Windows、Android、iOS、TV、BSD)でも動く</strong>。メモリ安全。import・ファイル・ネットワークを持たないので<strong>利用者が書いたハンドラの隔離実行</strong>に向く。</td>
+</tr>
+<tr>
+<td>弱み</td>
+<td>ベータ。構文が版で変わる。ネイティブ Windows 未対応。呼び出しは GIL を保持。</td>
+<td>言語のサブセット。型なしは遅い。SIMD は通常計算。</td>
+</tr>
+<tr>
+<td>RFastAPI での役割</td>
+<td>計算ホットパス拡張(<code>.so</code>)と、基準実装(純 Mojo サーバー)</td>
+<td><strong>どこでも動く既定のハンドラ実行系</strong>、段階的に Mojo 互換を広げる</td>
+</tr>
+</tbody>
+</table>
+<p>方針: <strong>同じハンドラ(Mojo 風ソース)が、公式 Mojo でも RMojo でも同じ結果を返す</strong>ことを、互換の客観指標にする(既存 <code>tests/mojo/parity.py</code> の延長)。</p>
+<h2>3. ハンドラ契約 <code>rfastapi.handler.v1</code></h2>
+<p>バックエンドが何であっても、ハンドラは次の契約で呼ばれる(段階A/B/C共通の IR に、実行系の種類を1項目足す)。</p>
+<ul>
+<li><strong>入力</strong>: IR のパラメータ(パス/クエリ/本文)を検証済みの値にした列。値の型は <code>int(i64)</code>・<code>float(f64)</code>・<code>bool</code>・<code>str</code>・<code>list[…]</code>・<code>dict[str,…]</code>・<code>null</code>。本文 JSON は RS-JSON の上限(サイズ・深さ・重複キー)を通したものだけ。</li>
+<li><strong>出力</strong>: 上と同じ型の値、または <code>error{status, detail}</code>。</li>
+<li><strong>失敗の写像</strong>: ハンドラの例外(Mojo の <code>raise</code>、RMojo のエラー)→ HTTP 400(既定。IR で変更可)、実行時間超過 → 504、メモリ/ステップ上限超過 → 503。</li>
+<li><strong>純粋性</strong>: ハンドラは外部状態に触れない(RMojo は構造上触れない。公式 Mojo 側は規約とレビューで担保)。副作用が要る処理は Python/Rust 側に残す。</li>
+<li><strong>IR の追加項目</strong>: <code>runtime: &quot;python&quot; | &quot;mojo&quot; | &quot;rmojo&quot; | &quot;rust&quot; | &quot;cabi&quot;</code>、<code>source</code>(パスまたはインライン)、<code>limits{steps, ms, mem_mb}</code>。</li>
+</ul>
+<h2>4. RMojo 側の作り(最初に必要な改造)</h2>
+<ol>
+<li><strong>ライブラリ化</strong>: <code>src/main.rs</code> を <code>lib.rs</code>(<code>rmojo-core</code>)+薄い <code>main.rs</code> に分ける。公開 API は最小に:
+<ul>
+<li><code>compile(source, kind: Py|Mojo) -&gt; Result&lt;Program, Diag&gt;</code></li>
+<li><code>Program::call(name, &amp;[Value], &amp;Limits) -&gt; Result&lt;Value, RunError&gt;</code></li>
+<li><code>Value</code> は §3 の型の和。
+これは機械的な分割だが 3000 行なので、<strong>差分ゼロ(<code>tests/run.py</code> が CPython と一致)を保ったまま</strong>段階的に行う。</li>
+</ul>
+</li>
+<li><strong>上限(Limits)</strong>: ステップ数(命令カウンタ)・経過時間・メモリ(リスト/辞書/文字列の合計)・再帰の深さ。型付きコンパイル経路でもステップ上限を入れるか、コンパイル経路は「ループ回数上限つき」にする。<strong>段階0の実測(2026-11-23、RMojo v0.4.4、<code>F:\RMojo	arget elease mojo.exe</code>)</strong>: 無限ループ(<code>while True</code>)とメモリ増加(<code>list.append</code> の無限ループ)は<strong>5秒のタイムアウトまで止まらなかった</strong>(上限なし)。再帰は <code>RecursionError: maximum recursion depth exceeded</code> で止まる(深さ上限は既にある)。よってステップ/メモリ上限は新規実装が必要。</li>
+<li><strong>再入可能性</strong>: <code>Program</code> は不変・<code>Send+Sync</code>、呼び出しごとの状態は呼び出し側に持つ。これでワーカー間で共有できる(1つのプロセスに1回だけ読み込む、CLAUDE.md の配備方針と整合)。</li>
+<li><strong><code>rmojo</code> コマンドは残す</strong>(既存の配布・インストーラーは変えない)。</li>
+</ol>
+<h2>5. RFastAPI 側の作り</h2>
+<h3>5.1 3つの入口(利用者が選ぶ)</h3>
+<ul>
+<li><strong>A. 互換モード(本家 FastAPI のまま)</strong>: <code>mojo_endpoint()</code> を拡張し、<code>runtime=&quot;rmojo&quot;</code> なら PyO3 拡張(<code>rmojo-py</code>、<code>rust/rfastapi-py</code> に同居可)経由で <code>Program::call</code>。<strong>GIL を手放す</strong>(<code>py.allow_threads</code>)ので、公式 Mojo 拡張の「GIL 保持」の制限が消える。</li>
+<li><strong>B. Rust サーバー(配布の正)</strong>: <code>rust/rfastapi-server</code> が <code>rmojo-core</code> を直接リンクし、IR の <code>runtime:&quot;rmojo&quot;</code> ルートを Python 無しで実行。ルート照合 → 検証 → <code>Program::call</code> → JSON 応答。ここが本命の速い経路。</li>
+<li><strong>C. 純 Mojo サーバー</strong>: 従来どおり基準実装として維持(公式 Mojo の確認用)。</li>
+</ul>
+<h3>5.2 バックエンド選択(自動フォールバック)</h3>
+<p><code>runtime=&quot;auto&quot;</code> の順: <code>rust</code> → <code>mojo</code>(公式 Mojo がその OS で利用可で、<code>.so</code> が読めるとき)→ <code>rmojo</code> → <code>python</code>。選んだ実行系は起動時ログと <code>/openapi.json</code> の拡張項目 <code>x-rfastapi-runtime</code> に出す(隠さない)。公式 Mojo 版が無い OS(ネイティブ Windows 等)では自動的に RMojo になる。</p>
+<h3>5.3 型の対応表(OpenAPI ↔ IR ↔ ハンドラ)</h3>
+<p><code>int</code>→<code>integer(int64)</code>、<code>float</code>→<code>number(double)</code>、<code>bool</code>→<code>boolean</code>、<code>str</code>→<code>string</code>、<code>list[T]</code>→<code>array</code>、<code>dict[str,T]</code>→<code>object</code>。64bit を超える整数は <strong>422 で拒否</strong>(RMojo の 64bit 制限と Pydantic の差が出る所なので、本家との差分テストに必ず入れる)。</p>
+<h2>6. Mojo 互換を広げる順番(RMojo)</h2>
+<p>ハンドラとして実用になる順(各段階で CPython/公式 Mojo と差分0を条件に進める):</p>
+<ol>
+<li><strong>タプル型・スライス</strong>(戻り値と入力の整形に必要)</li>
+<li><strong><code>def</code> の引数型検査</strong>(現状は注釈のみ。IR の型と食い違うと危険)</li>
+<li><strong>パラメータ化 <code>fn f[T: …]</code>・<code>struct S[T]</code></strong>(標準的な Mojo コードの多く)</li>
+<li><strong>他のデコレーター(<code>@always_inline</code> 等は無視可、<code>@register_passable</code> は無視)</strong></li>
+<li><strong>Mojo モジュールの import(<code>std</code> の一部のみ、許可リスト方式)</strong> ← 隔離性を守るため、ファイル/ネットワークは入れない</li>
+<li>SIMD の実命令化(open-cpu の検出結果を使う。<strong>測って効く所だけ</strong>)</li>
+</ol>
+<p>「<code>trait</code> の適合検査」は後回し(いまはダックタイピングで動く。誤りを見逃す代わりに利用者のコードが通る)。</p>
+<h2>7. 検証計画(性能・互換の主張は実測のみ)</h2>
+<ol>
+<li><strong>差分テスト(最優先)</strong>: 同じハンドラ集を ①CPython ②公式 Mojo ③RMojo で実行し、値が一致することを CI で確認。既存 <code>tests/mojo/parity.py</code> と <code>tests/mojo_endpoint/</code> を土台にする。OS は公式 Mojo が動く Linux/macOS と、RMojo のみの Windows/Android で分ける。</li>
+<li><strong>HTTP 互換</strong>: 本家 FastAPI と <code>/openapi.json</code>・応答・422 の形を比較(既存 <code>tests/compat</code>)。<code>runtime</code> を変えても応答が同一であること。</li>
+<li><strong>上限の試験</strong>: 無限ループ・巨大リスト・深い再帰が 504/503 で止まり、サーバーが生き続けること。</li>
+<li><strong>境界費用</strong>: 1リクエストあたりの <code>Program::call</code> 回数と、GIL 保持の有無(A 入口)での同時処理の差。</li>
+<li><strong>性能</strong>: fib/collatz/素数/JSON 変換を、本家(uvicorn)・Granian・RFastAPI 各 runtime で同一条件に測る。RMojo の「1.6〜1.9倍」は <code>int-&gt;int</code> のみの値で、HTTP 全体の倍率ではない。</li>
+<li><strong>fuzz</strong>: RMojo のパーサー(rustpython-parser)と <code>mojo_syntax</code> へ、壊れた入力・巨大入力。</li>
+</ol>
+<h2>8. 段階的な実装計画</h2>
+<table>
+<thead>
+<tr>
+<th>段階</th>
+<th>内容</th>
+<th>完了条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>RMojo に上限が効くかの試験(無限ループ・メモリ)</td>
+<td><strong>済(2026-11-23)</strong>: 無限ループ・メモリは上限なし、再帰のみ上限あり。段階1でステップ上限を実装(RMojo <code>52ba2c6</code>、<code>call_limited</code>)。<strong>未了</strong>: メモリ上限(時間上限は RMojo で済)</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>rmojo-core</code> へライブラリ化+<code>Limits</code>+<code>Program::call</code></td>
+<td><code>tests/run.py</code> 差分0、Rust 単体試験</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>rmojo-py</code>(PyO3)+<code>mojo_endpoint(runtime=&quot;rmojo&quot;)</code></td>
+<td>Linux/Windows で A 入口の差分テスト合格</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>rfastapi-server</code> から直接呼ぶ(B 入口)+<code>x-rfastapi-runtime</code></td>
+<td>CI のスモーク(起動して応答)に rmojo ルート追加</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>auto</code> フォールバックと OS 別 CI</td>
+<td>Windows(公式 Mojo 無し)で自動的に rmojo になる試験</td>
+</tr>
+<tr>
+<td>5</td>
+<td>§6 の互換拡張を1項目ずつ</td>
+<td>各項目で差分0</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Android 実機/TV での B 入口(サーバー内蔵アプリ)</td>
+<td>実機の動作記録(実機が無ければ「未確認」と書く)</td>
+</tr>
+</tbody>
+</table>
+<h2>9. リスクと未確認</h2>
+<ul>
+<li><strong>RMojo にステップ/メモリ上限が無い</strong>(段階0で確認済み)。上限を入れるまでハンドラ実行系にしない(DoS になる)。</li>
+<li><strong>3000 行の単一ファイルのライブラリ化</strong>で既存の差分試験が崩れるリスク → 段階1は「動作を変えない分割」に限る。</li>
+<li><strong>公式 Mojo の構文変更</strong>(<code>fn</code>→<code>def</code> など)への追従は <code>version-control</code> の監視に頼る。RMojo は両方の綴りを受ける方針を維持。</li>
+<li><strong>64bit 制限</strong>: Python の任意精度整数と食い違う → 422 で拒否し、OpenAPI に <code>int64</code> と明記。</li>
+<li><strong>iOS は RMojo もコンパイル確認止まり</strong>。iOS の実機は未確認と書き続ける。</li>
+<li><strong>Milkha との重複</strong>: 差別化は「本家アプリの段階移行」「RUNO 方針整合」「公式 Mojo が無い OS でも動く」。</li>
+<li><strong>REST 全廃方針</strong>: ここで出す HTTP は FastAPI 互換の入口。RFastAPI/RMojo 自体の管理 API を新設する場合は Connect(<code>POST /&lt;パッケージ&gt;.&lt;Service&gt;/&lt;Method&gt;</code>)にする。新しい REST は作らない。</li>
+<li><strong>配備</strong>: Mojo/RMojo ランタイムは VPS に1回だけ入れ、サイトごとに同梱しない。</li>
+</ul>
+<h2>10. 姉妹リポジトリとの関係(同時開発)</h2>
+<ul>
+<li><code>RMojo</code>: <code>rmojo-core</code> 化(段階1)。変更したら RFastAPI の差分テストと README/CLAUDE/PORTING を同日に更新。</li>
+<li><code>RFastAPI</code>: 入口 A/B と IR 項目(段階2〜4)。</li>
+<li><code>Reaxt</code>/<code>RPoRea</code>/<code>RPoem</code>/<code>open-cosmo</code>: RPoRea の C ABI から Mojo(公式)を呼ぶ検証は済み(<code>bindings/mojo</code>)。RMojo ハンドラを RPoRea の Connect メソッドとして登録する道は、段階3 の後で検討(同じ <code>Program::call</code> を <code>rporea_method</code> から呼ぶだけで済む見込み、未検証)。</li>
+<li><code>pl2pl</code>: Python/Mojo 系の変換先として RMojo を選べるようにするのは、段階4 の後。</li>
+</ul>
+<h2>出典</h2>
+<ul>
+<li><code>DESIGN.md</code>(既存の調査結果と出典)</li>
+<li>RMojo の README/CLAUDE(<code>F:\RMojo</code>、v0.4.4 の記載)</li>
+<li>https://mojolang.org/docs/manual/python/mojo-from-python/</li>
+</ul>
+</main></body></html>
