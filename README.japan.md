@@ -1,5 +1,8 @@
 # RFastAPI
 
+[操作説明書・開発編・セキュリティ](https://easy-web.tokyo/pl2pl/docs/RFastAPI-catalog.html)
+
+
 > **名前の変更(2026-11-15、互換性を壊す変更)**: 名称を `FastAPIM` から **`RFastAPI`** に改めた(旧 `rfastapi` → `FastAPIM` → `RFastAPI`)。Pythonのパッケージ名・import名は `rfastapi`、拡張モジュールは `rfastapi_rust` / `rfastapi_cext` / `rfastapi_native` / `rfastapi_handlers`、環境変数は `RFASTAPI_DISABLE`、C ABIの関数は `rfastapi_*`、GitHubは `aon-co-jp/RFastAPI`(旧URLは自動転送)。`fastapim` を使っていた場合は `rfastapi` に切り替える。v0.2.0までのRelease/タグの成果物名は `fastapim-*` のまま(以降のリリースから `rfastapi-*`)。PyPIへは公開していない。Windowsでは [RMojo](https://github.com/aon-co-jp/RMojo)(旧MojoW等を統合)の `compat/wsl-bridge` でWSL上の本物のMojoを使える。
 >
 > **Rename (2026-11-15, breaking change)**: renamed from `FastAPIM` to **`RFastAPI`**. Python package / import name `rfastapi`; extension modules `rfastapi_rust` / `rfastapi_cext` / `rfastapi_native` / `rfastapi_handlers`; kill switch `RFASTAPI_DISABLE`; C ABI `rfastapi_*`; GitHub `aon-co-jp/RFastAPI` (old URL redirects). If you used `fastapim`, switch to `rfastapi`. Artifacts of tags up to v0.2.0 keep the `fastapim-*` names. Not on PyPI. On Windows use `compat/wsl-bridge` of [RMojo](https://github.com/aon-co-jp/RMojo) (successor of MojoW) to drive the real Mojo in WSL.
@@ -598,3 +601,24 @@ The VPS uses aruaru-db alone. MongoDB is configured for connection tests and sta
 公開され安定した内容には事前生成した静的 HTML を優先します。リクエストごとのデータ、認可、秘密情報には Hyper + Tokio を使います。通常のブラウザー操作には JavaScript モジュールを使い、Rust WASM はオフライン処理または明確に識別した高頻度操作に限ります。ポインター移動、アニメーションなどフレーム時間に敏感な処理は端末内で行い、確定した状態だけを許可済み GraphQL 操作または生成済み ConnectRPC/gRPC で送ります。アニメーションの各フレームで通信しません。60 FPS は1フレーム約16.7ミリ秒を目安に実機で測る目標であり、フレームワークの保証値ではありません。
 
 RGraphQL は Rust 側の構文解析と検査を担い、open-cosmo はフェデレーションスキーマ、許可済み操作、スキーマ管理、ゲートウェイルーティングを担います。構文検査だけではスキーマ妥当性や認可を保証しません。RHTML、RCSS、RJavaScript、RTypeScript、RJSON、RBootStrap は対応するコンパイラーとアダプターがある場合に標準技術と併用します。ブラウザーには互換性のある HTML、CSS、JavaScript モジュール、WASM glue を配信し、任意の JavaScript が WASM に変換できるとは想定しません。細粒度の状態管理には Signals を優先し、既存 Hooks API は互換性のため維持します。Rnpm の移植は選択的に進め、ブラウザー専用ライブラリーには監査済み JavaScript ラッパーも選択肢として残します。Tauri 互換は任意のデスクトップシェル用アダプター目標であり、サーバーやブラウザーへの依存にはしません。REST API は追加しません。
+
+## RFastAPI と Python・Mojo・RMojo の連携
+
+| 経路 | 処理の仕組み | 選び方 |
+| --- | --- | --- |
+| Python → RFastAPI → Rust | Python でアプリの処理を定義し、必要に応じて PyO3 拡張でルーティングや一部の解析を高速化します。 | 既存の Python ライブラリを使いたい場合に適しています。Python 実装に切り替わる場合があるため、`rfastapi.backend()` で確認します。 |
+| Python → 公式 Mojo | `mojo_endpoint` がコンパイル済みの関数に Python のシグネチャを付け、フレームワークから引数を確認できるようにします。 | 計測して負荷が高かった計算を拡張モジュールに移す場合に使います。呼び出し中は GIL を保持するため、長い処理は別ワーカーに分けます。 |
+| Rust サーバー → RMojo | `rmojo` 機能を有効にすると、中間表現で指定した対応範囲内の Mojo 風の処理を Rust 製インタープリターで実行します。プログラムの準備はワーカーごとに一度です。 | CPython に依存しない処理に向きます。対応構文と実行上限は公式 Mojo コンパイラーとは個別に確認します。 |
+
+サーバーの `python` 機能は PyO3 で Python を組み込みます。`rmojo` 機能は隣接する RMojo のソースを参照します。サーバーのビルドには RFastAPI と同じ親ディレクトリに open-cpu も必要です。RMojo との間でリストや辞書は JSON 文字列として受け渡します。メモリ使用量の確認は呼び出し後に行うため、確保の途中では停止できません。
+
+RFastAPI を導入した Python 環境で、サーバーを起動せずに使用中のバックエンドを確認できます。
+
+```python
+import rfastapi
+print(rfastapi.backend())
+```
+
+バイト単位の処理では、Python は ctypes、公式 Mojo は OwnedDLHandle を使って RMojo-Memory を読み込めます。RMojo は組み込みの rmem を使えます。管理領域が異なる場合はバイト列や値を渡してください。ハンドル番号は発行元の管理領域でのみ有効です。Python での読み込みと、公式 Mojo・RMojo での実行は個別に検証してください。
+
+[python/rfastapi/mojo.py](https://github.com/aon-co-jp/RFastAPI/blob/main/python/rfastapi/mojo.py) · [rust/rfastapi-server/Cargo.toml](https://github.com/aon-co-jp/RFastAPI/blob/main/rust/rfastapi-server/Cargo.toml) · [rust/rfastapi-server/src/rmojobridge.rs](https://github.com/aon-co-jp/RFastAPI/blob/main/rust/rfastapi-server/src/rmojobridge.rs)
