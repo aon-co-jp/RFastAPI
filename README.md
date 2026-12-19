@@ -2,6 +2,9 @@
 
 # RFastAPI
 
+[User guide, development and security](https://easy-web.tokyo/pl2pl/docs/RFastAPI-catalog.html)
+
+
 RFastAPI is a FastAPI-compatible Python web framework with performance-critical routing, request parsing, and server components implemented in Rust. It also includes experimental Mojo integrations and a C ABI for native functions.
 
 [日本語版はこちら（Japanese documentation）](README.japan.md)
@@ -144,3 +147,24 @@ The target ecosystem is composable, with one owner for each server listener. Rea
 For a page, prefer prebuilt static HTML when content is public and stable. Use Hyper + Tokio for request-specific data, authorization and secrets. Use JavaScript modules for ordinary browser interaction. Select Rust WASM only for offline tasks or explicitly identified high-frequency interactions. Keep pointer movement, animation and other frame-sensitive work local; send committed state through trusted GraphQL operations or generated ConnectRPC/gRPC. Never send a network request for each animation frame. The 60 FPS goal corresponds to about 16.7 ms per frame and must be measured on representative devices; it is not a framework guarantee.
 
 RGraphQL provides Rust-side parsing and checks; open-cosmo owns federated schemas, trusted operations, schema governance and gateway routing. Parser checks alone do not establish schema validity or authorization. RHTML, RCSS, RJavaScript, RTypeScript, RJSON and RBootStrap may be used alongside standard counterparts when their compiler and adapter exist. Browser delivery still uses compatible HTML, CSS, JavaScript modules and WASM glue; arbitrary JavaScript is not assumed to compile to WASM. Prefer Signals for fine-grained state and retain existing Hooks APIs for compatibility. Rnpm ports are selective; audited JavaScript wrappers remain an option for browser-only packages. Tauri compatibility is an optional desktop-shell adapter target, not a server or browser dependency. Do not add REST APIs.
+
+## How RFastAPI connects Python, Mojo and RMojo
+
+| Path | What runs | When to use it |
+| --- | --- | --- |
+| Python → RFastAPI → Rust | The Python package defines application behavior. The optional PyO3 extension accelerates routing and selected parsing operations. | Keep Python libraries and inspect the active backend with `rfastapi.backend()`. A Python fallback is possible. |
+| Python → official Mojo | `mojo_endpoint` wraps a compiled callable with a Python signature so the framework can inspect the arguments. | Move a measured compute bottleneck into a compiled extension. The wrapper holds the GIL during this call. Isolate long tasks in another worker. |
+| Rust server → RMojo | With the `rmojo` feature, the server runs supported Mojo-style handlers from its intermediate representation in the Rust interpreter. Each worker prepares the program once. | Use this route when the handler can run without CPython. Test the supported syntax and the execution budget separately from the official Mojo compiler. |
+
+The server's `python` feature embeds Python through PyO3. The `rmojo` feature depends on the sibling RMojo checkout. The server manifest also expects open-cpu alongside RFastAPI. In the RMojo bridge, lists and dictionaries cross as JSON text. Memory accounting occurs after a call and cannot stop an allocation in progress.
+
+From a Python environment with RFastAPI installed, inspect the backend without starting a server.
+
+```python
+import rfastapi
+print(rfastapi.backend())
+```
+
+For byte-level work, Python can load RMojo-Memory via ctypes and official Mojo can use OwnedDLHandle. RMojo has its own built-in rmem module. Exchange bytes or values across separate stores. Handle numbers are valid only within the store that allocated them. A successful Python import does not verify either Mojo execution path.
+
+[python/rfastapi/mojo.py](https://github.com/aon-co-jp/RFastAPI/blob/main/python/rfastapi/mojo.py) · [rust/rfastapi-server/Cargo.toml](https://github.com/aon-co-jp/RFastAPI/blob/main/rust/rfastapi-server/Cargo.toml) · [rust/rfastapi-server/src/rmojobridge.rs](https://github.com/aon-co-jp/RFastAPI/blob/main/rust/rfastapi-server/src/rmojobridge.rs)
