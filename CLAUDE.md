@@ -257,3 +257,19 @@ Compare a single approach with a hybrid and selective reuse. Explain the added m
 Choose one host per listener after comparing error compatibility and p95 latency on identical requests.
 
 同一リクエストでエラー互換性と応答時間の95パーセンタイルを比較し、待ち受け先ごとにホストを1つ選びます。
+
+## 2026-12-20　依存更新の自動化
+
+Rust サーバーの `serde_json` の下限を `1.0.157` に変更し、RustSec の 2026-0649、0650、0659 に対応しました。毎日 GitHub Actions で `rust/rfastapi-server/Cargo.lock` を確認します。自動反映は同じ 1.0 系で版とチェックサムだけが変わり、ビルド・テスト・再照合に成功した場合に限ります。ほかの差分や履歴の競合は手動確認に回します。
+
+GitHub の **Actions → Verify serde_json patches → Run workflow** からも実行できます。main での手動実行は条件を満たせば push します。
+
+ローカルでは親ディレクトリに `open-cpu` と `RMojo` を用意し、`cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml` を実行します。
+
+## 2026-12-20 · Dependency maintenance
+
+The Rust server now requires `serde_json` `1.0.157` or later for RustSec 2026-0649, 0650 and 0659. A daily GitHub Actions check inspects `rust/rfastapi-server/Cargo.lock`. Only a newer 1.0 patch that changes the version and checksum alone may be published after a successful build, tests and independent lock reconstruction. Other changes and conflicting history require review.
+
+Use **Actions → Verify serde_json patches → Run workflow** to run the same check. Manual runs on main can push qualifying updates.
+
+Place `open-cpu` and `RMojo` alongside this checkout and run `cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml`.
