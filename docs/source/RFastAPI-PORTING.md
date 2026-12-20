@@ -313,3 +313,19 @@ RGraphQL provides Rust-side parsing and checks; open-cosmo owns federated schema
 公開され安定した内容には事前生成した静的 HTML を優先します。リクエストごとのデータ、認可、秘密情報には Hyper + Tokio を使います。通常のブラウザー操作には JavaScript モジュールを使い、Rust WASM はオフライン処理または明確に識別した高頻度操作に限ります。ポインター移動、アニメーションなどフレーム時間に敏感な処理は端末内で行い、確定した状態だけを許可済み GraphQL 操作または生成済み ConnectRPC/gRPC で送ります。アニメーションの各フレームで通信しません。60 FPS は1フレーム約16.7ミリ秒を目安に実機で測る目標であり、フレームワークの保証値ではありません。
 
 RGraphQL は Rust 側の構文解析と検査を担い、open-cosmo はフェデレーションスキーマ、許可済み操作、スキーマ管理、ゲートウェイルーティングを担います。構文検査だけではスキーマ妥当性や認可を保証しません。RHTML、RCSS、RJavaScript、RTypeScript、RJSON、RBootStrap は対応するコンパイラーとアダプターがある場合に標準技術と併用します。ブラウザーには互換性のある HTML、CSS、JavaScript モジュール、WASM glue を配信し、任意の JavaScript が WASM に変換できるとは想定しません。細粒度の状態管理には Signals を優先し、既存 Hooks API は互換性のため維持します。Rnpm の移植は選択的に進め、ブラウザー専用ライブラリーには監査済み JavaScript ラッパーも選択肢として残します。Tauri 互換は任意のデスクトップシェル用アダプター目標であり、サーバーやブラウザーへの依存にはしません。REST API は追加しません。
+
+## 2026-12-20　依存更新の自動化
+
+Rust サーバーの `serde_json` の下限を `1.0.157` に変更し、RustSec の 2026-0649、0650、0659 に対応しました。毎日 GitHub Actions で `rust/rfastapi-server/Cargo.lock` を確認します。自動反映は同じ 1.0 系で版とチェックサムだけが変わり、ビルド・テスト・再照合に成功した場合に限ります。ほかの差分や履歴の競合は手動確認に回します。
+
+GitHub の **Actions → Verify serde_json patches → Run workflow** からも実行できます。main での手動実行は条件を満たせば push します。
+
+ローカルでは親ディレクトリに `open-cpu` と `RMojo` を用意し、`cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml` を実行します。
+
+## 2026-12-20 · Dependency maintenance
+
+The Rust server now requires `serde_json` `1.0.157` or later for RustSec 2026-0649, 0650 and 0659. A daily GitHub Actions check inspects `rust/rfastapi-server/Cargo.lock`. Only a newer 1.0 patch that changes the version and checksum alone may be published after a successful build, tests and independent lock reconstruction. Other changes and conflicting history require review.
+
+Use **Actions → Verify serde_json patches → Run workflow** to run the same check. Manual runs on main can push qualifying updates.
+
+Place `open-cpu` and `RMojo` alongside this checkout and run `cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml`.

@@ -182,4 +182,8 @@ print(rfastapi.backend())
 </code></pre>
 <p>For byte-level work, Python can load RMojo-Memory via ctypes and official Mojo can use OwnedDLHandle. RMojo has its own built-in rmem module. Exchange bytes or values across separate stores. Handle numbers are valid only within the store that allocated them. A successful Python import does not verify either Mojo execution path.</p>
 <p><a href="https://github.com/aon-co-jp/RFastAPI/blob/main/python/rfastapi/mojo.py">python/rfastapi/mojo.py</a> · <a href="https://github.com/aon-co-jp/RFastAPI/blob/main/rust/rfastapi-server/Cargo.toml">rust/rfastapi-server/Cargo.toml</a> · <a href="https://github.com/aon-co-jp/RFastAPI/blob/main/rust/rfastapi-server/src/rmojobridge.rs">rust/rfastapi-server/src/rmojobridge.rs</a></p>
+<h2>2026-12-20 · Dependency maintenance</h2>
+<p>The Rust server now requires <code>serde_json</code> <code>1.0.157</code> or later for RustSec 2026-0649, 0650 and 0659. A daily GitHub Actions check inspects <code>rust/rfastapi-server/Cargo.lock</code>. Only a newer 1.0 patch that changes the version and checksum alone may be published after a successful build, tests and independent lock reconstruction. Other changes and conflicting history require review.</p>
+<p>Use <strong>Actions → Verify serde_json patches → Run workflow</strong> to run the same check. Manual runs on main can push qualifying updates.</p>
+<p>Place <code>open-cpu</code> and <code>RMojo</code> alongside this checkout and run <code>cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml</code>.</p>
 </main></body></html>

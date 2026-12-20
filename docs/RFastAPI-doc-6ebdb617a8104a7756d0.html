@@ -404,4 +404,12 @@ table{display:block;overflow:auto}td,th{padding:.4rem;border:1px solid var(--lin
 <p>Compare a single approach with a hybrid and selective reuse. Explain the added maintenance cost for solo and team projects. Keep the following trial provisional. / 単独採用、併用、長所だけを取り入れる案を比較し、個人・チーム別に保守負担を示します。以下は未決の試行案です。</p>
 <p>Choose one host per listener after comparing error compatibility and p95 latency on identical requests.</p>
 <p>同一リクエストでエラー互換性と応答時間の95パーセンタイルを比較し、待ち受け先ごとにホストを1つ選びます。</p>
+<h2>2026-12-20　依存更新の自動化</h2>
+<p>Rust サーバーの <code>serde_json</code> の下限を <code>1.0.157</code> に変更し、RustSec の 2026-0649、0650、0659 に対応しました。毎日 GitHub Actions で <code>rust/rfastapi-server/Cargo.lock</code> を確認します。自動反映は同じ 1.0 系で版とチェックサムだけが変わり、ビルド・テスト・再照合に成功した場合に限ります。ほかの差分や履歴の競合は手動確認に回します。</p>
+<p>GitHub の <strong>Actions → Verify serde_json patches → Run workflow</strong> からも実行できます。main での手動実行は条件を満たせば push します。</p>
+<p>ローカルでは親ディレクトリに <code>open-cpu</code> と <code>RMojo</code> を用意し、<code>cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml</code> を実行します。</p>
+<h2>2026-12-20 · Dependency maintenance</h2>
+<p>The Rust server now requires <code>serde_json</code> <code>1.0.157</code> or later for RustSec 2026-0649, 0650 and 0659. A daily GitHub Actions check inspects <code>rust/rfastapi-server/Cargo.lock</code>. Only a newer 1.0 patch that changes the version and checksum alone may be published after a successful build, tests and independent lock reconstruction. Other changes and conflicting history require review.</p>
+<p>Use <strong>Actions → Verify serde_json patches → Run workflow</strong> to run the same check. Manual runs on main can push qualifying updates.</p>
+<p>Place <code>open-cpu</code> and <code>RMojo</code> alongside this checkout and run <code>cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml</code>.</p>
 </main></body></html>
