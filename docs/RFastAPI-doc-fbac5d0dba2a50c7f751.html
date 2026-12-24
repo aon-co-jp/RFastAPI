@@ -26,6 +26,7 @@ footer,.label{font-size:.9rem;color:var(--muted)}
 table{display:block;overflow:auto}td,th{padding:.4rem;border:1px solid var(--line)}body{overflow-wrap:anywhere}</style><body><nav><a href="RFastAPI-catalog.html#usage">操作説明書 / User guide</a><a href="https://github.com/aon-co-jp/RFastAPI/blob/main/README.japan.md">GitHub</a></nav><main dir="auto"><h1>RFastAPI</h1>
 <h2>対応する実行環境</h2>
 <p>RFastAPI は FastAPI 互換を目指すフレームワークです。Python から利用でき、Rust 製コアでルーティングと入力処理を高速化します。既存の Mojo 環境にも連携し、Python 風の構文を持つ Mojo と既存の RMojo から呼び出せるアダプターを整備します。Mojo 本体は既存の処理系を利用し、このプロジェクトでは開発しません。RMojo は Python / Mojo 互換を目指す Rust 製処理系で、C++を使いません。RFastAPI 側では両処理系との互換性を個別に検証します。</p>
+<p>Mojo の整数入力はRustコアと同じ1MiBバイト上限を適用します。上限ちょうどの入力と超過入力を回帰テストに追加しました。</p>
 <h2>整数とルーティングの互換性（2026-12-24）</h2>
 <p>Rust コアで整数の前後にある Unicode 空白を許容し、数字間の空白は引き続き拒否します。Windows の Python 3.14.11、FastAPI 0.168.4、Pydantic 2.14.4 で確認しました。<code>tests/test_rust_core.py</code> では符号付き64ビットの範囲制限を考慮した整数5,263件が Pydantic と一致し、クエリ15,030件が Python と一致しました。Rust 拡張を有効にした <code>tests/accel/test_router_equiv.py</code> では FastAPI と Starlette のそれぞれでリクエスト315件と WebSocket パス7件がすべて一致しました。</p>
 <p>実験段階の Modular Mojo 1.3.0 向け整数変換、RMojo 0.4.5 の Rust バインディング、Rust コア、Pydantic 2.14.4 は、符号付き64ビットの範囲制限を適用すると <code>tests/mojo_endpoint/test_integer_parity.py</code> の全38件で一致しました。19桁の整数、範囲外の値、前後の Unicode 空白、数字の間の不正な空白を検証しました。先頭のゼロと区切り文字の扱いも、検証した範囲で Mojo と Pydantic が一致します。例えば <code>0__5</code> は <code>5</code>、<code>0_-_8</code> は <code>-8</code> になり、<code>0-05</code> は拒否されます。</p>
@@ -1030,4 +1031,6 @@ print(rfastapi.backend())
 <p>Rust サーバーの <code>serde_json</code> の下限を <code>1.0.157</code> に変更し、RustSec の 2026-0649、0650、0659 に対応しました。毎日 GitHub Actions で <code>rust/rfastapi-server/Cargo.lock</code> を確認します。自動反映は同じ 1.0 系で版とチェックサムだけが変わり、ビルド・テスト・再照合に成功した場合に限ります。ほかの差分や履歴の競合は手動確認に回します。</p>
 <p>GitHub の <strong>Actions → Verify serde_json patches → Run workflow</strong> からも実行できます。main での手動実行は条件を満たせば push します。</p>
 <p>ローカルでは親ディレクトリに <code>open-cpu</code> と <code>RMojo</code> を用意し、<code>cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml</code> を実行します。</p>
+<h2>描画・互換技術ダイジェスト（2026-12-24）</h2>
+<p>Hyper + Tokio + WASM を主構成にする場合も、HTML5 / RHTML、CSS3 / RCSS、JavaScript / RJavaScript、TypeScript / RTypeScript、Bootstrap / RBootStrap を用途に応じて併用します。ブラウザーへ配信する形式、変換・ビルド経路、検証済み範囲を区別して記録します。対応を明記する際は実行テストを根拠にし、未検証の技術は目標または未確認と記します。</p>
 </main></body></html>

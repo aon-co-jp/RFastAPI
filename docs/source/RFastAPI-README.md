@@ -4,6 +4,8 @@
 
 RFastAPI is a FastAPI-compatible framework target. It is usable from Python and uses Rust components for routing and input handling. Adapters are being prepared for existing Mojo environments and RMojo, which has Python-like syntax and is implemented in Rust without C++. Mojo itself is an existing runtime and is not developed in this project. Compatibility with each runtime is verified separately.
 
+Mojo integer input now applies the same 1 MiB byte limit as the Rust core. Regression coverage includes inputs at and above the limit.
+
 ## Integer and routing compatibility (2026-12-24)
 
 On Windows with Python 3.14.11, FastAPI 0.168.4 and Pydantic 2.14.4, the Rust core now accepts surrounding Unicode whitespace on integers. Internal spaces remain invalid. In `tests/test_rust_core.py`, all 5,263 integer cases agreed with Pydantic under the signed 64-bit limit and all 15,030 query checks agreed with Python. With the Rust extension active, `tests/accel/test_router_equiv.py` matched all 315 requests and seven WebSocket paths per framework for FastAPI and Starlette.
@@ -185,3 +187,7 @@ The Rust server now requires `serde_json` `1.0.157` or later for RustSec 2026-06
 Use **Actions → Verify serde_json patches → Run workflow** to run the same check. Manual runs on main can push qualifying updates.
 
 Place `open-cpu` and `RMojo` alongside this checkout and run `cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml`.
+
+## Rendering and compatibility digest (2026-12-24)
+
+Hyper + Tokio + WASM may form the main stack while HTML5 / RHTML, CSS3 / RCSS, JavaScript / RJavaScript, TypeScript / RTypeScript and Bootstrap / RBootStrap are used as appropriate. Record browser-delivered formats, conversion and build paths, and verified scope separately. Claims of support must cite runtime tests. Mark unverified technologies as goals or unverified.
