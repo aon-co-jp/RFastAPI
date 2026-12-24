@@ -1,5 +1,15 @@
 # RFastAPI
 
+## Supported runtimes
+
+RFastAPI is a FastAPI-compatible framework target. It is usable from Python and uses Rust components for routing and input handling. Adapters are being prepared for existing Mojo environments and RMojo, which has Python-like syntax and is implemented in Rust without C++. Mojo itself is an existing runtime and is not developed in this project. Compatibility with each runtime is verified separately.
+
+## Integer and routing compatibility (2026-12-24)
+
+On Windows with Python 3.14.11, FastAPI 0.168.4 and Pydantic 2.14.4, the Rust core now accepts surrounding Unicode whitespace on integers. Internal spaces remain invalid. In `tests/test_rust_core.py`, all 5,263 integer cases agreed with Pydantic under the signed 64-bit limit and all 15,030 query checks agreed with Python. With the Rust extension active, `tests/accel/test_router_equiv.py` matched all 315 requests and seven WebSocket paths per framework for FastAPI and Starlette.
+
+The experimental Modular Mojo 1.3.0 integer parser, RMojo 0.4.5 Rust binding, Rust core and Pydantic 2.14.4 agreed on all 38 cases in `tests/mojo_endpoint/test_integer_parity.py` with the signed 64-bit limit applied. The cases include 19-digit values, overflow, surrounding Unicode whitespace and invalid spaces between digits. Mojo now follows Pydantic's handling of leading zeros and separators in these cases. For example, `0__5` yields `5`, `0_-_8` yields `-8` and `0-05` is rejected.
+
 [User guide, development and security](https://easy-web.tokyo/pl2pl/docs/RFastAPI-catalog.html)
 
 
@@ -47,6 +57,7 @@ RFastAPI checks compatibility by comparing behavior with real FastAPI and Starle
 
 Measured coverage includes:
 
+- `rfastapi.ir_to_openapi_skeleton(ir)` and `rfastapi.diff_openapi(openapi, skeleton)`: compatibility diff against the real `/openapi.json` (`openapi` version, `info` (title/version), paths, methods, `operationId`, parameters, body presence, tags, success status).
 - Starlette-style route matching, path parameters, method errors, redirects, and WebSocket routing in the documented test scope.
 - Integer and query-string parsing compared with Pydantic and `urllib.parse.parse_qsl`.
 - FastAPI-compatible validation responses (422) and OpenAPI output for the implemented server routes.
