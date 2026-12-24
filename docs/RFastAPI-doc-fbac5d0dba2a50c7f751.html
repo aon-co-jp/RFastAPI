@@ -24,6 +24,11 @@ table{display:block;overflow:auto}td,th{padding:.35em;border:1px solid var(--lin
 main li,article li{margin-block:.45em}main h2,article h2{margin-block:1.65em .55em}th{background:var(--bg)}
 footer,.label{font-size:.9rem;color:var(--muted)}
 table{display:block;overflow:auto}td,th{padding:.4rem;border:1px solid var(--line)}body{overflow-wrap:anywhere}</style><body><nav><a href="RFastAPI-catalog.html#usage">操作説明書 / User guide</a><a href="https://github.com/aon-co-jp/RFastAPI/blob/main/README.japan.md">GitHub</a></nav><main dir="auto"><h1>RFastAPI</h1>
+<h2>対応する実行環境</h2>
+<p>RFastAPI は FastAPI 互換を目指すフレームワークです。Python から利用でき、Rust 製コアでルーティングと入力処理を高速化します。既存の Mojo 環境にも連携し、Python 風の構文を持つ Mojo と既存の RMojo から呼び出せるアダプターを整備します。Mojo 本体は既存の処理系を利用し、このプロジェクトでは開発しません。RMojo は Python / Mojo 互換を目指す Rust 製処理系で、C++を使いません。RFastAPI 側では両処理系との互換性を個別に検証します。</p>
+<h2>整数とルーティングの互換性（2026-12-24）</h2>
+<p>Rust コアで整数の前後にある Unicode 空白を許容し、数字間の空白は引き続き拒否します。Windows の Python 3.14.11、FastAPI 0.168.4、Pydantic 2.14.4 で確認しました。<code>tests/test_rust_core.py</code> では符号付き64ビットの範囲制限を考慮した整数5,263件が Pydantic と一致し、クエリ15,030件が Python と一致しました。Rust 拡張を有効にした <code>tests/accel/test_router_equiv.py</code> では FastAPI と Starlette のそれぞれでリクエスト315件と WebSocket パス7件がすべて一致しました。</p>
+<p>実験段階の Modular Mojo 1.3.0 向け整数変換、RMojo 0.4.5 の Rust バインディング、Rust コア、Pydantic 2.14.4 は、符号付き64ビットの範囲制限を適用すると <code>tests/mojo_endpoint/test_integer_parity.py</code> の全38件で一致しました。19桁の整数、範囲外の値、前後の Unicode 空白、数字の間の不正な空白を検証しました。先頭のゼロと区切り文字の扱いも、検証した範囲で Mojo と Pydantic が一致します。例えば <code>0__5</code> は <code>5</code>、<code>0_-_8</code> は <code>-8</code> になり、<code>0-05</code> は拒否されます。</p>
 <p><a href="https://easy-web.tokyo/pl2pl/docs/RFastAPI-catalog.html">操作説明書・開発編・セキュリティ</a></p>
 <blockquote>
 <p><strong>名前の変更(2026-11-15、互換性を壊す変更)</strong>: 名称を <code>FastAPIM</code> から <strong><code>RFastAPI</code></strong> に改めた(旧 <code>rfastapi</code> → <code>FastAPIM</code> → <code>RFastAPI</code>)。Pythonのパッケージ名・import名は <code>rfastapi</code>、拡張モジュールは <code>rfastapi_rust</code> / <code>rfastapi_cext</code> / <code>rfastapi_native</code> / <code>rfastapi_handlers</code>、環境変数は <code>RFASTAPI_DISABLE</code>、C ABIの関数は <code>rfastapi_*</code>、GitHubは <code>aon-co-jp/RFastAPI</code>(旧URLは自動転送)。<code>fastapim</code> を使っていた場合は <code>rfastapi</code> に切り替える。v0.2.0までのRelease/タグの成果物名は <code>fastapim-*</code> のまま(以降のリリースから <code>rfastapi-*</code>)。PyPIへは公開していない。Windowsでは <a href="https://github.com/aon-co-jp/RMojo">RMojo</a>(旧MojoW等を統合)の <code>compat/wsl-bridge</code> でWSL上の本物のMojoを使える。</p>
@@ -50,7 +55,7 @@ Python-looking surface (FastAPI's API); internals, speed and security in <strong
 <h2>現状(2026-11-14、段階Aの最小実装)</h2>
 <ul>
 <li><code>rfastapi.collect_ir(app)</code>: FastAPIアプリのルート表(IR、JSON直列化可)を取り出す。<code>include_router</code>、<code>Depends</code>の再帰、path/query/header/cookie/bodyに対応。</li>
-<li><code>rfastapi.ir_to_openapi_skeleton(ir)</code> と <code>rfastapi.diff_openapi(openapi, skeleton)</code>: 本家 <code>/openapi.json</code> との互換差分テスト(パス・メソッド・パラメータ・本文有無)。</li>
+<li><code>rfastapi.ir_to_openapi_skeleton(ir)</code> と <code>rfastapi.diff_openapi(openapi, skeleton)</code>: 本家 <code>/openapi.json</code> との互換差分テスト(<code>openapi</code>版・<code>info</code>(title/version)・パス・メソッド・<code>operationId</code>・パラメータ・本文有無・タグ・成功ステータス)。</li>
 <li><code>mojo/rfastapi_native.mojo</code>: <code>PythonModuleBuilder</code>による最小のMojo拡張(<code>add</code>、パス照合<code>path_matches</code>)。WSL上のMojo 1.3.0.dev2026111316でビルドし、Pythonから呼べることをpytest 2件で確認。</li>
 <li>未実装: Rustサーバー、段階B/C、スキーマ本体(型)の比較。<code>rfastapi_native.mojo</code>の<code>path_matches</code>は初期の簡易版でStarlette非互換(互換版は下記のC ABI版)。</li>
 </ul>
