@@ -36,6 +36,8 @@ Choose one host per listener after comparing error compatibility and p95 latency
 
 RFastAPI は Python から利用できる FastAPI 互換フレームワークを目標とし、既存の Mojo および RMojo との接続アダプターを扱います。Mojo 本体は既存の処理系を利用し、このリポジトリで開発しません。RMojo は Rust 製で C++ を使わない処理系です。実装済みの範囲と未検証の実行環境を区別して記録します。
 
+Mojo の整数入力上限はRustコアと同じ1MiBバイトです。境界値テストも実行してください。
+
 Before changing public types, schemas, routes or RPC methods, check POLICY.md and PORTING.md. Add optional contracts first, keep existing clients working, and record deprecation and usage checks. Do not add REST or a versioned URL. Existing versioned names remain compatibility surface until a safe, measured migration is complete.
 
 公開型、スキーマ、経路、RPC メソッドを変更する前に POLICY.md と PORTING.md を確認します。先に任意の契約を追加し、既存クライアントを維持し、非推奨化と利用状況の確認を記録します。REST と版付き URL は追加しません。既存の版付き名称は安全性と利用状況を確認した段階移行が完了するまで互換面として保ちます。
@@ -60,3 +62,10 @@ RGraphQL は Rust 側の構文解析と検査を担い、open-cosmo はフェデ
 ## 作業ダイジェスト（2026-12-24）
 
 検証結果は README.japan.md と README.md を同時に更新して記録します。VPS の配置先が確定していない場合はアップロードを保留し、リポジトリのコミットと push は個別に検証します。
+
+## 描画互換の記録
+
+Hyper + Tokio + WASM を主構成としても RHTML / HTML5、RCSS / CSS3、RJavaScript / JavaScript、RTypeScript / TypeScript、RBootStrap / Bootstrap を適用できます。対応範囲は実行可能なテストで確認し、未検証のものは未対応または目標として記録します。REST API は追加しません。
+### Rendering compatibility records
+
+Hyper + Tokio + WASM may form the main stack while RHTML / HTML5, RCSS / CSS3, RJavaScript / JavaScript, RTypeScript / TypeScript and RBootStrap / Bootstrap are used as appropriate. Verify support with executable tests. Mark unverified technologies as goals or unverified. Do not add REST APIs.

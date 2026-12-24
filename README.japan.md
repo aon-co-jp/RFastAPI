@@ -4,6 +4,8 @@
 
 RFastAPI は FastAPI 互換を目指すフレームワークです。Python から利用でき、Rust 製コアでルーティングと入力処理を高速化します。既存の Mojo 環境にも連携し、Python 風の構文を持つ Mojo と既存の RMojo から呼び出せるアダプターを整備します。Mojo 本体は既存の処理系を利用し、このプロジェクトでは開発しません。RMojo は Python / Mojo 互換を目指す Rust 製処理系で、C++を使いません。RFastAPI 側では両処理系との互換性を個別に検証します。
 
+Mojo の整数入力はRustコアと同じ1MiBバイト上限を適用します。上限ちょうどの入力と超過入力を回帰テストに追加しました。
+
 ## 整数とルーティングの互換性（2026-12-24）
 
 Rust コアで整数の前後にある Unicode 空白を許容し、数字間の空白は引き続き拒否します。Windows の Python 3.14.11、FastAPI 0.168.4、Pydantic 2.14.4 で確認しました。`tests/test_rust_core.py` では符号付き64ビットの範囲制限を考慮した整数5,263件が Pydantic と一致し、クエリ15,030件が Python と一致しました。Rust 拡張を有効にした `tests/accel/test_router_equiv.py` では FastAPI と Starlette のそれぞれでリクエスト315件と WebSocket パス7件がすべて一致しました。
@@ -640,3 +642,7 @@ Rust サーバーの `serde_json` の下限を `1.0.157` に変更し、RustSec 
 GitHub の **Actions → Verify serde_json patches → Run workflow** からも実行できます。main での手動実行は条件を満たせば push します。
 
 ローカルでは親ディレクトリに `open-cpu` と `RMojo` を用意し、`cargo test --locked --manifest-path rust/rfastapi-server/Cargo.toml` を実行します。
+
+## 描画・互換技術ダイジェスト（2026-12-24）
+
+Hyper + Tokio + WASM を主構成にする場合も、HTML5 / RHTML、CSS3 / RCSS、JavaScript / RJavaScript、TypeScript / RTypeScript、Bootstrap / RBootStrap を用途に応じて併用します。ブラウザーへ配信する形式、変換・ビルド経路、検証済み範囲を区別して記録します。対応を明記する際は実行テストを根拠にし、未検証の技術は目標または未確認と記します。
